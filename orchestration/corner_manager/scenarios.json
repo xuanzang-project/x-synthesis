@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic smoke-test corners only; replace paths/metadata with characterized PDK views for real designs.",
+  "max_workers": 2,
+  "mapping_workers": 1,
+  "mapping": {
+    "corner": "tt",
+    "backend": "xabc"
+  },
+  "corners": {
+    "ss": {
+      "process": 1.2,
+      "voltage": 0.9,
+      "temperature": 125,
+      "liberty": "${BUILD_DIR}/fixtures/ss.lib"
+    },
+    "tt": {
+      "process": 1.0,
+      "voltage": 1.0,
+      "temperature": 25,
+      "liberty": "${BUILD_DIR}/fixtures/tt.lib",
+      "mapping_liberty": "../../synthesis/yosys/tests/abc_new/openroad/cm_test_cells.lib"
+    },
+    "ff": {
+      "process": 0.8,
+      "voltage": 1.1,
+      "temperature": -40,
+      "liberty": "${BUILD_DIR}/fixtures/ff.lib"
+    }
+  },
+  "modes": {
+    "functional": {
+      "sdc": "../../examples/constraints/functional.sdc"
+    }
+  },
+  "scenarios": [
+    { "id": "functional_ss", "mode": "functional", "corner": "ss" },
+    { "id": "functional_tt", "mode": "functional", "corner": "tt" },
+    { "id": "functional_ff", "mode": "functional", "corner": "ff" }
+  ]
+}

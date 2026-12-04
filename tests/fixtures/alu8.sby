@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 1
+
+[engines]
+smtbmc boolector
+
+[script]
+read -formal -sv alu8.v alu8_formal.sv
+prep -top alu8_formal
+
+[files]
+examples/alu8.v
+examples/alu8_formal.sv

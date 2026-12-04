@@ -1,0 +1,23 @@
+# Compiled objects and libraries
+*.o
+*.a
+*.so
+*.d
+*.gcda
+*.gcno
+
+# Build artifacts
+build/
+CMakeFiles/
+CMakeCache.txt
+cmake-build-*/
+/synthesis/xsta/xsta
+/synthesis/xsta/sta-smoke-test
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Editor and temporary files
+*.swp
+*~

@@ -1,0 +1,15 @@
+[submodule "synthesis/yosys"]
+	path = synthesis/yosys
+	url = https://github.com/YosysHQ/yosys.git
+[submodule "synthesis/yosys-slang"]
+	path = synthesis/yosys-slang
+	url = https://github.com/povik/yosys-slang.git
+[submodule "synthesis/xabc"]
+	path = synthesis/xabc
+	url = https://github.com/xuanzang-project/xabc.git
+[submodule "verification/symbiyosys"]
+	path = verification/symbiyosys
+	url = https://github.com/YosysHQ/sby.git
+[submodule "verification/verilator"]
+	path = verification/verilator
+	url = https://github.com/verilator/verilator.git

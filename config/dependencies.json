@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "project": "Xuanzang Synthesis Suite",
+  "release": "0.1",
+  "repositories": {
+    "yosys": {
+      "path": "synthesis/yosys",
+      "upstream": "https://github.com/YosysHQ/yosys.git",
+      "commit": "ba4429026e6a623d46abfa23c54c9724ece99443"
+    },
+    "yosys_slang": {
+      "path": "synthesis/yosys-slang",
+      "upstream": "https://github.com/povik/yosys-slang.git",
+      "commit": "35b689f58d20de64b2ea5a933e1f48d1383de104"
+    },
+    "xabc": {
+      "path": "synthesis/xabc",
+      "upstream": "https://github.com/xuanzang-project/xabc.git",
+      "commit": "6f2fde1c8bcc2bca9f92d759f447c60a1ce97342",
+      "provenance": "Nested Git checkout; local HEAD matches the configured upstream main branch"
+    },
+    "xsta": {
+      "path": "synthesis/xsta",
+      "upstream": "https://github.com/xuanzang-project/xsta.git",
+      "source_commit": "5b3a0a1dbba7ff467e76d247d8dfc665f89e9fb9",
+      "provenance": "Source was copied into this repository from the upstream tree; verified against upstream main at source_commit, except for the local README title. Kept vendored to preserve the copied source rather than converting it to a submodule."
+    },
+    "symbiyosys": {
+      "path": "verification/symbiyosys",
+      "upstream": "https://github.com/YosysHQ/sby.git",
+      "commit": "b21f778333efc1e7c33fe22b56d43f87e4f759d4"
+    },
+    "verilator": {
+      "path": "verification/verilator",
+      "upstream": "https://github.com/verilator/verilator.git",
+      "commit": "8af2538708a952d936525f669cc5d6d893a84048"
+    }
+  },
+  "compatibility": {
+    "yosys_slang": {
+      "documented_yosys_versions": "0.59-0.71",
+      "required_frontend_command": "read_slang",
+      "verification": "Build/load the plugin or use a Yosys build with integrated sv-elab; test read_slang before flows"
+    }
+  },
+  "requirements": {
+    "system_packages": [
+      "cmake >= 3.20",
+      "GCC/G++ >= 11 or Clang/Clang++ >= 17 with C++20 support",
+      "make",
+      "bison >= 3.6",
+      "flex >= 2.6",
+      "autoconf",
+      "python3 >= 3.9",
+      "boolector (for the bundled SBY formal test)"
+    ],
+    "build": [
+      "CMake >= 3.20",
+      "C/C++ compiler (GCC >= 11 or Clang >= 17 for Yosys-Slang)",
+      "C++20 support",
+      "GNU Make",
+      "Bison >= 3.6",
+      "Flex >= 2.6",
+      "Autoconf (for Verilator source build)",
+      "Python >= 3.9"
+    ],
+    "runtime": [
+      "Yosys",
+      "Yosys-Slang frontend/plugin (or integrated read_slang)",
+      "XABC",
+      "XSTA",
+      "Verilator",
+      "SymbiYosys (sby)",
+      "Boolector for the bundled smtbmc formal test; other SBY engines may require different solvers"
+    ],
+    "python_packages": [
+      "click (required by the SymbiYosys source runtime)"
+    ]
+  },
+  "update_policy": "Never fetch, checkout, pull, or update component repositories automatically. Update pins only by an explicit, reviewed dependency change."
+}
