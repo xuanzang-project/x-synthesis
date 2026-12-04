@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import csv
 import hashlib
 import json
 import os
@@ -20,6 +21,33 @@ from liberty import load_liberty, validate_cell_compatibility
 import tool_config
 
 ROOT = Path(__file__).resolve().parents[2]
+SWEEP_CSV_FIELDS = (
+    "library_index",
+    "design",
+    "requested_backend",
+    "mapping_backend",
+    "mapping_liberty",
+    "mapping_library_name",
+    "mapping_liberty_sha256",
+    "timing_liberty",
+    "status",
+    "xabc_workers",
+    "mapped_cell_count",
+    "cell_area",
+    "cell_count_by_type",
+    "analysis_kind",
+    "critical_path_delay_s",
+    "worst_setup_slack_s",
+    "setup_violations",
+    "hold_violations",
+    "power_estimate_w",
+    "synthesis_runtime_seconds",
+    "mapping_runtime_seconds",
+    "timing_runtime_seconds",
+    "total_runtime_seconds",
+    "report_json",
+    "error",
+)
 
 
 def _resolve_path(value: str | Path) -> Path:
@@ -228,6 +256,7 @@ def _map_backend(
         "liberty": {
             "mapping": str(map_liberty),
             "mapping_sha256": _sha256(map_liberty),
+            "mapping_library_name": mapping_view.name,
             "timing": str(timing_liberty),
             "timing_sha256": _sha256(timing_liberty),
             "timing_library_name": timing_view.name,
@@ -385,6 +414,162 @@ def run_flow(
     return report
 
 
+def _sweep_report_rows(
+    report: dict,
+    library_index: int,
+    mapping_liberty: Path,
+    timing_liberty: Path,
+    backend: str,
+    workers: int,
+    report_path: Path,
+) -> list[dict]:
+    if "comparison" in report:
+        backend_results = sorted(report["comparison"].items())
+    else:
+        backend_results = [(report.get("mapping_backend", backend), report)]
+    errors = report.get("errors", [])
+    rows = []
+    for result_backend, result in backend_results:
+        liberty = result.get("liberty", {})
+        statistics = result.get("synthesis_statistics", {})
+        timing = result.get("timing", {})
+        runtime = result.get("runtime_seconds", {})
+        rows.append(
+            {
+                "library_index": library_index,
+                "design": report.get("design", ""),
+                "requested_backend": backend,
+                "mapping_backend": result_backend,
+                "mapping_liberty": liberty.get("mapping", str(mapping_liberty)),
+                "mapping_library_name": liberty.get("mapping_library_name", ""),
+                "mapping_liberty_sha256": liberty.get(
+                    "mapping_sha256", ""
+                ),
+                "timing_liberty": liberty.get("timing", str(timing_liberty)),
+                "status": "failed" if errors else "passed",
+                "xabc_workers": workers,
+                "mapped_cell_count": statistics.get("mapped_cell_count", ""),
+                "cell_area": statistics.get("cell_area", ""),
+                "cell_count_by_type": json.dumps(
+                    statistics.get("cell_count_by_type", {}),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+                "analysis_kind": timing.get("analysis_kind", ""),
+                "critical_path_delay_s": timing.get("critical_path_delay_s", ""),
+                "worst_setup_slack_s": timing.get("worst_setup_slack_s", ""),
+                "setup_violations": timing.get("setup_violations", ""),
+                "hold_violations": timing.get("hold_violations", ""),
+                "power_estimate_w": timing.get("power_estimate_w", ""),
+                "synthesis_runtime_seconds": report.get(
+                    "synthesis_runtime_seconds", ""
+                ),
+                "mapping_runtime_seconds": runtime.get("mapping", ""),
+                "timing_runtime_seconds": runtime.get("timing", ""),
+                "total_runtime_seconds": runtime.get("total", ""),
+                "report_json": str(report_path),
+                "error": "; ".join(str(error) for error in errors),
+            }
+        )
+    return rows
+
+
+def run_sweep(
+    rtl: Path,
+    top: str,
+    map_liberties: list[Path],
+    timing_liberty: Path,
+    backend: str,
+    out: Path,
+    workers: int,
+    frontend: str,
+    csv_output: Path | None = None,
+    pdk: str | None = None,
+    clock_period: str | None = None,
+    input_slew: str | None = None,
+    output_load: str | None = None,
+) -> dict:
+    if not map_liberties:
+        raise ValueError("At least one mapping Liberty file is required")
+    if workers < 1:
+        raise ValueError("--workers must be at least 1")
+    out.mkdir(parents=True, exist_ok=True)
+    csv_path = csv_output or out / "liberty_sweep.csv"
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for index, map_liberty in enumerate(map_liberties, start=1):
+        slug = re.sub(r"[^A-Za-z0-9._-]+", "_", map_liberty.stem).strip("._-")
+        run_dir = out / "runs" / f"{index:03d}-{slug or 'library'}"
+        report_path = run_dir / "report.json"
+        try:
+            report = run_flow(
+                rtl=rtl,
+                top=top,
+                map_liberty=map_liberty,
+                timing_liberty=timing_liberty,
+                backend=backend,
+                out=run_dir,
+                workers=workers,
+                frontend=frontend,
+                pdk=pdk,
+                clock_period=clock_period,
+                input_slew=input_slew,
+                output_load=output_load,
+            )
+            rows.extend(
+                _sweep_report_rows(
+                    report,
+                    index,
+                    map_liberty,
+                    timing_liberty,
+                    backend,
+                    workers,
+                    report_path,
+                )
+            )
+        except (OSError, ValueError, RuntimeError) as error:
+            rows.append(
+                {
+                    "library_index": index,
+                    "design": top,
+                    "requested_backend": backend,
+                    "mapping_backend": backend,
+                    "mapping_liberty": str(map_liberty),
+                    "mapping_library_name": "",
+                    "mapping_liberty_sha256": "",
+                    "timing_liberty": str(timing_liberty),
+                    "status": "failed",
+                    "xabc_workers": workers,
+                    "mapped_cell_count": "",
+                    "cell_area": "",
+                    "cell_count_by_type": "{}",
+                    "analysis_kind": "",
+                    "critical_path_delay_s": "",
+                    "worst_setup_slack_s": "",
+                    "setup_violations": "",
+                    "hold_violations": "",
+                    "power_estimate_w": "",
+                    "synthesis_runtime_seconds": "",
+                    "mapping_runtime_seconds": "",
+                    "timing_runtime_seconds": "",
+                    "total_runtime_seconds": "",
+                    "report_json": str(report_path),
+                    "error": str(error),
+                }
+            )
+    with csv_path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=SWEEP_CSV_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    return {
+        "status": "failed" if any(row["status"] == "failed" for row in rows) else "passed",
+        "library_count": len(map_liberties),
+        "result_count": len(rows),
+        "csv_output": str(csv_path),
+        "results": rows,
+    }
+
+
 def _write_report(path: Path, report: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -400,12 +585,26 @@ def main() -> int:
     run.add_argument("--liberty", required=True, type=_resolve_path, help="timing Liberty view")
     run.add_argument("--backend", choices=("stock-abc", "xabc", "compare"), default="xabc")
     run.add_argument("--out", required=True, type=_resolve_path)
-    run.add_argument("--workers", type=int, default=max(1, os.cpu_count() or 1))
+    run.add_argument("--workers", type=int, default=4)
     run.add_argument("--frontend", choices=("slang", "verilog"), default="slang")
     run.add_argument("--pdk")
     run.add_argument("--clock-period")
     run.add_argument("--input-slew")
     run.add_argument("--output-load")
+    sweep = subparsers.add_parser("sweep", help="map each supplied Liberty and write a CSV summary")
+    sweep.add_argument("--rtl", required=True, type=_resolve_path)
+    sweep.add_argument("--top", required=True)
+    sweep.add_argument("--map-liberty", required=True, action="append", type=_resolve_path)
+    sweep.add_argument("--liberty", required=True, type=_resolve_path, help="timing Liberty view")
+    sweep.add_argument("--backend", choices=("stock-abc", "xabc", "compare"), default="xabc")
+    sweep.add_argument("--out", required=True, type=_resolve_path)
+    sweep.add_argument("--csv-output", type=_resolve_path)
+    sweep.add_argument("--workers", type=int, default=4)
+    sweep.add_argument("--frontend", choices=("slang", "verilog"), default="slang")
+    sweep.add_argument("--pdk")
+    sweep.add_argument("--clock-period")
+    sweep.add_argument("--input-slew")
+    sweep.add_argument("--output-load")
     args = parser.parse_args()
     if args.action == "run":
         try:
@@ -428,6 +627,28 @@ def main() -> int:
             return 1
         print(json.dumps(report, indent=2))
         return 0
+    if args.action == "sweep":
+        try:
+            report = run_sweep(
+                rtl=args.rtl,
+                top=args.top,
+                map_liberties=args.map_liberty,
+                timing_liberty=args.liberty,
+                backend=args.backend,
+                out=args.out,
+                workers=args.workers,
+                frontend=args.frontend,
+                csv_output=args.csv_output,
+                pdk=args.pdk,
+                clock_period=args.clock_period,
+                input_slew=args.input_slew,
+                output_load=args.output_load,
+            )
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f"Liberty sweep failed: {error}", file=sys.stderr)
+            return 1
+        print(json.dumps({key: value for key, value in report.items() if key != "results"}, indent=2))
+        return 0 if report["status"] == "passed" else 1
     parser.error(f"unknown action: {args.action}")
     return 2
 

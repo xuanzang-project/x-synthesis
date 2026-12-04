@@ -13,10 +13,13 @@ LIBERTY ?= $(BUILD_DIR)/fixtures/minimal_timing.lib
 BACKEND ?= xabc
 SCENARIOS ?= orchestration/corner_manager/scenarios.json
 FRONTEND ?= slang
-WORKERS ?= 1
+WORKERS ?= 4
+MAP_LIBERTIES ?= $(MAP_LIBERTY)
+SWEEP_OUT ?= $(BUILD_DIR)/results/$(TOP)-sweep
+SWEEP_CSV ?= $(SWEEP_OUT)/liberty_sweep.csv
 
 .PHONY: help check-deps build build-yosys build-slang build-xabc build-xsta \
-	build-verification fixture-lib fixture-corners test synthesis mcmm report verify lint simulate formal clean
+	build-verification fixture-lib fixture-corners test synthesis synthesis-sweep mcmm report verify lint simulate formal clean
 
 help:
 	@printf '%s\n' \
@@ -30,6 +33,7 @@ help:
 	  '  make build-verification Build Verilator and install SymbiYosys locally' \
 	  '  make test             Run unit and available integration tests' \
 	  '  make synthesis       Run one backend; set MAP_LIBERTY, LIBERTY, RTL, TOP, BACKEND' \
+	  '  make synthesis-sweep Map each MAP_LIBERTIES file and write a CSV summary' \
 	  '  make mcmm            Map once and time all configured scenarios; set SCENARIOS' \
 	  '  make verify          Run Verilator lint/simulation and SBY proof' \
 	  '  make report          Aggregate build/results/*/report.json' \
@@ -125,6 +129,13 @@ synthesis: fixture-lib
 		--rtl "$(RTL)" --top "$(TOP)" --map-liberty "$(MAP_LIBERTY)" --liberty "$(LIBERTY)" \
 		--backend "$(BACKEND)" --frontend "$(FRONTEND)" --workers "$(WORKERS)" \
 		--out "$(BUILD_DIR)/results/$(TOP)"
+
+synthesis-sweep: fixture-lib
+	$(PYTHON) orchestration/flow_manager/flow.py sweep \
+		--rtl "$(RTL)" --top "$(TOP)" \
+		$(foreach path,$(MAP_LIBERTIES),--map-liberty "$(path)") \
+		--liberty "$(LIBERTY)" --backend "$(BACKEND)" --frontend "$(FRONTEND)" \
+		--workers "$(WORKERS)" --out "$(SWEEP_OUT)" --csv-output "$(SWEEP_CSV)"
 
 mcmm: fixture-corners
 	$(PYTHON) orchestration/corner_manager/manager.py run \

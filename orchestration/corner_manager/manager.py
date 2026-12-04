@@ -356,7 +356,7 @@ def run_manager(
     build_dir = build_dir or ROOT / "build"
     scenarios, mapping = _scenario_inputs(config, config_path, build_dir)
     max_workers = int(config.get("max_workers", 1))
-    mapping_workers = int(config.get("mapping_workers", 1))
+    mapping_workers = int(config.get("mapping_workers", 4))
     if max_workers < 1 or mapping_workers < 1:
         raise ValueError("max_workers and mapping_workers must be positive integers")
     start = time.monotonic()

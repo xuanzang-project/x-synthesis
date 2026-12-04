@@ -29,10 +29,50 @@ make synthesis \
 `MAP_LIBERTY` is read by the selected mapper. `LIBERTY` is the timing view supplied to XSTA and used to validate mapped cells. Supported backends are `xabc`, `stock-abc`, and `compare`; `FRONTEND` accepts `slang` or `verilog`, and `WORKERS` limits XABC mapper workers.
 
 XABC is Xuanzang's patched ABC implementation with multi-CPU/multithreaded
-mapping support. `WORKERS=N` is passed to the XABC `-j N` option. The separate
+mapping support. `WORKERS=N` is passed to the XABC `-j N` option; its default
+is four workers and can be overridden. The separate
 `stock-abc` backend is the mapper integrated with Yosys.
 
 The root Makefile generates the default single-view smoke Liberty under `build/fixtures/`. Pass actual PDK libraries when analyzing production designs. Outputs, command logs, netlists, statistics, and `report.json` are under `build/results/<top>/`.
+
+### Comparing mapping Liberty files
+
+Use `synthesis-sweep` to run the same RTL and timing view against any number
+of candidate mapping Liberty files:
+
+```sh
+make synthesis-sweep \
+  RTL=examples/alu8.v TOP=alu8 \
+  MAP_LIBERTIES="path/to/fast.lib path/to/area_optimized.lib" \
+  LIBERTY=path/to/timing.lib BACKEND=xabc WORKERS=4
+```
+
+Each library is mapped in an isolated run directory; one mapping result is
+never used as the input to another. `LIBERTY` remains the timing view used to
+validate mapped cells and run XSTA. By default, the final
+`liberty_sweep.csv` is written to
+`build/results/<top>-sweep/liberty_sweep.csv`. Set `SWEEP_OUT` or `SWEEP_CSV`
+to change the output directory or CSV path. Failed library runs are recorded
+as failed rows, the remaining libraries are still processed, and the command
+returns a failure status after writing the CSV.
+
+The CSV includes the mapping-library identity and hash, backend, worker count,
+mapped cell count and cell-type breakdown, Liberty area, pre-layout delay and
+slack, available violation/power fields, runtimes, the per-run JSON report
+path, and any error. Unavailable metrics are left blank. With
+`BACKEND=compare`, there is one row per mapper (`stock-abc` and `xabc`) for
+each input Liberty.
+
+The command-line interface also accepts repeated `--map-liberty` options:
+
+```sh
+python3 orchestration/flow_manager/flow.py sweep \
+  --rtl examples/alu8.v --top alu8 \
+  --map-liberty path/to/fast.lib \
+  --map-liberty path/to/area_optimized.lib \
+  --liberty path/to/timing.lib --backend xabc --workers 4 \
+  --out build/results/alu8-sweep
+```
 
 ## Verification
 

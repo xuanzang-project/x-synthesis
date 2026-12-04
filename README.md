@@ -2,7 +2,7 @@
 
 Xuanzang is a modular synthesis, timing-analysis, and verification environment. The root Makefile and orchestration scripts integrate the existing component repositories without rewriting their internals or updating their Git checkouts.
 
-**XABC is Xuanzang's patched version of ABC with multi-CPU technology-mapping support.** Set `WORKERS=N` on the root synthesis command to pass its `-j N` worker count. Stock ABC remains available separately as the Yosys baseline backend.
+**XABC is Xuanzang's patched version of ABC with multi-CPU technology-mapping support.** Set `WORKERS=N` on the root synthesis command to pass its `-j N` worker count; the default is 4. Stock ABC remains available separately as the Yosys baseline backend.
 
 ## Installation
 
@@ -26,10 +26,16 @@ source-build details, and runtime executable overrides.
 ```sh
 make test
 make synthesis
+make synthesis-sweep MAP_LIBERTIES="lib/fast.lib lib/small.lib"
 make mcmm
 make verify
 make report
 ```
+
+`make synthesis-sweep` maps the design independently with each supplied
+mapping Liberty and writes a consolidated CSV report to
+`build/results/<top>-sweep/liberty_sweep.csv` by default. See the
+[Liberty sweep tutorial](./docs/TUTORIAL.md) for options and report details.
 
 Runtime tools can be found on `PATH`, in the root-local `build/install/bin`, or configured with `YOSYS`, `VERILATOR`, `SBY`, `XABC`, and `XSTA` (also accepted with the `XUANZANG_` prefix). `YOSYS_SLANG_PLUGIN` may point to a specific Slang plugin. Dependency pins and requirements are recorded in [config/dependencies.json](./config/dependencies.json).
 

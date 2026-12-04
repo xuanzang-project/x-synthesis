@@ -2,7 +2,7 @@
   "schema_version": 1,
   "description": "Synthetic smoke-test corners only; replace paths/metadata with characterized PDK views for real designs.",
   "max_workers": 2,
-  "mapping_workers": 1,
+  "mapping_workers": 4,
   "mapping": {
     "corner": "tt",
     "backend": "xabc"
