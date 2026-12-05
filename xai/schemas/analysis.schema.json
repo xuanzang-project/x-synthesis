@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "XAI report analysis",
+  "type": "object",
+  "required": ["schema_version", "design", "source_kind", "result_count", "results", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "design": {"type": "string"},
+    "source_kind": {"enum": ["report_json", "sweep_csv", "xsta_timing_text"]},
+    "result_count": {"type": "integer", "minimum": 1},
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["area", "delay", "critical_path", "metrics", "bottlenecks", "confidence"],
+        "properties": {
+          "area": {"type": ["number", "null"]},
+          "delay": {"type": ["number", "null"]},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "metrics": {"type": "object"},
+          "bottlenecks": {"type": "array"}
+        }
+      }
+    },
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

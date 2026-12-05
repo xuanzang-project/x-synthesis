@@ -27,6 +27,7 @@ source-build details, and runtime executable overrides.
 make test
 make synthesis
 make synthesis-sweep MAP_LIBERTIES="lib/fast.lib lib/small.lib"
+make xai-optimize
 make mcmm
 make verify
 make report
@@ -36,6 +37,11 @@ make report
 mapping Liberty and writes a consolidated CSV report to
 `build/results/<top>-sweep/liberty_sweep.csv` by default. See the
 [Liberty sweep tutorial](./docs/TUTORIAL.md) for options and report details.
+`make xai-optimize` runs the explainable optimization flow, compares allowed
+backends and mapping libraries, verifies candidate netlists, and stores its
+structured report and experiment history under `build/xai/`. See the
+[XAI tutorial](./docs/XAI_TUTORIAL.md) for objectives, constraints, and CLI
+examples.
 
 Runtime tools can be found on `PATH`, in the root-local `build/install/bin`, or configured with `YOSYS`, `VERILATOR`, `SBY`, `XABC`, and `XSTA` (also accepted with the `XUANZANG_` prefix). `YOSYS_SLANG_PLUGIN` may point to a specific Slang plugin. Dependency pins and requirements are recorded in [config/dependencies.json](./config/dependencies.json).
 

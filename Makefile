@@ -19,7 +19,7 @@ SWEEP_OUT ?= $(BUILD_DIR)/results/$(TOP)-sweep
 SWEEP_CSV ?= $(SWEEP_OUT)/liberty_sweep.csv
 
 .PHONY: help check-deps build build-yosys build-slang build-xabc build-xsta \
-	build-verification fixture-lib fixture-corners test synthesis synthesis-sweep mcmm report verify lint simulate formal clean
+	build-verification fixture-lib fixture-corners test synthesis synthesis-sweep xai-status xai-baseline xai-optimize mcmm report verify lint simulate formal clean
 
 help:
 	@printf '%s\n' \
@@ -34,6 +34,9 @@ help:
 	  '  make test             Run unit and available integration tests' \
 	  '  make synthesis       Run one backend; set MAP_LIBERTY, LIBERTY, RTL, TOP, BACKEND' \
 	  '  make synthesis-sweep Map each MAP_LIBERTIES file and write a CSV summary' \
+	  '  make xai-status       Show XAI tool and experiment database status' \
+	  '  make xai-baseline     Run the ALU8 smoke baseline through XAI' \
+	  '  make xai-optimize     Run ALU8 smoke optimization through XAI' \
 	  '  make mcmm            Map once and time all configured scenarios; set SCENARIOS' \
 	  '  make verify          Run Verilator lint/simulation and SBY proof' \
 	  '  make report          Aggregate build/results/*/report.json' \
@@ -136,6 +139,15 @@ synthesis-sweep: fixture-lib
 		$(foreach path,$(MAP_LIBERTIES),--map-liberty "$(path)") \
 		--liberty "$(LIBERTY)" --backend "$(BACKEND)" --frontend "$(FRONTEND)" \
 		--workers "$(WORKERS)" --out "$(SWEEP_OUT)" --csv-output "$(SWEEP_CSV)"
+
+xai-status:
+	PYTHONPATH="$(ROOT)" $(PYTHON) -m xai status
+
+xai-baseline: fixture-lib
+	PYTHONPATH="$(ROOT)" $(PYTHON) -m xai baseline
+
+xai-optimize: fixture-lib
+	PYTHONPATH="$(ROOT)" $(PYTHON) -m xai optimize
 
 mcmm: fixture-corners
 	$(PYTHON) orchestration/corner_manager/manager.py run \

@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 
 CELLS = (
+    ("BUF", ("A",), "A", 1.0, 0.10),
     ("INV", ("A",), "!A", 1.0, 0.10),
     ("AND2", ("A", "B"), "A&B", 3.0, 0.14),
     ("NAND2", ("A", "B"), "!(A&B)", 2.0, 0.12),

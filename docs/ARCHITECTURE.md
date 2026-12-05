@@ -14,7 +14,7 @@
 | `flow_manager` | Tool discovery, synthesis, backend selection, timing, verification, and result metadata |
 | `corner_manager` | Central machine-readable corner/mode/scenario definitions and MMMC execution |
 | `report_aggregator` | Collection of synthesis, MMMC, and verification JSON outputs |
-| XAI | Reserved for future analysis; not required or invoked by these flows |
+| XAI | Report analysis, constrained experiment orchestration, historical evidence, and measured optimization decisions |
 
 Component sources remain in their existing directories. The build targets configure and install into the root `build/` directory; they do not fetch, switch, or replace component repositories. `make clean` removes only that root build directory.
 
@@ -63,3 +63,26 @@ Object-specific constraints and other SDC commands are rejected rather than sile
 XSTA accepts Yosys JSON, Liberty, and global command-line timing settings; it does not parse full SDC. Reported delay is a **pre-layout estimate**. The current integration does not model placement/routing parasitics, provide characterized power estimates, or summarize setup/hold violation counts. Those report fields remain `null` when unavailable. No post-layout or signoff claim is made.
 
 Each timing scenario keeps its own report, XSTA log, timing view, and constraints while referring to the one shared mapped netlist. The consolidated JSON includes scenario results, worst reported path delay, and execution time. Power is unavailable unless a future supported analysis provides characterized data and activity inputs.
+
+## Explainable optimization (XAI)
+
+The `xai` package reuses Flow Manager and Corner Manager for controlled
+experiments rather than invoking arbitrary tools. It parses supported JSON,
+CSV, MMMC, and XSTA text reports; labels metric provenance; and generates
+deterministic, allowlisted backend/library suggestions. An optional DeepSeek
+client can add structured hypotheses, but those suggestions are validated and
+must be tested by the same measured flows before they can influence a result.
+
+Every baseline/candidate run is isolated under `build/xai/workspaces/` and
+recorded in an append-only SQLite experiment history. The agent reports
+baseline-relative area and delay changes, objective feasibility, formal
+verification status, and a Pareto frontier. It can compare any configured
+mapping Liberty files and the supported `xabc` and `stock-abc` backends. XABC's
+default mapping worker count is four.
+
+The built-in equivalence flow accepts only combinational designs with
+available Liberty Boolean models. It rejects sequential designs because
+reset/initial-state assumptions are not configured; system-level correctness
+is also outside its scope. XSTA's timing remains pre-layout; unsupported
+metrics such as power are explicitly unavailable. See [XAI tutorial](./XAI_TUTORIAL.md) and
+[build and usage](./BUILD_AND_USAGE.md#explainable-optimization-xai).

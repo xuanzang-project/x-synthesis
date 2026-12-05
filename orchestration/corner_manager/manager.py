@@ -239,6 +239,7 @@ def _run_common(
     frontend: str,
     mapping_workers: int,
     max_workers: int,
+    timeout_seconds: int = 3600,
 ) -> tuple[list[dict], dict]:
     corner = mapping["corner"]
     mapping_base = flow.run_flow(
@@ -252,6 +253,7 @@ def _run_common(
         frontend,
         pdk=mapping["corner_id"],
         analyze_timing=False,
+        timeout_seconds=timeout_seconds,
     )
     mapped_netlist = Path(mapping_base["artifacts"]["mapped_netlist"])
     cell_counts, _ = flow._cell_data(mapped_netlist, top)
@@ -281,6 +283,7 @@ def _run_common(
             target_corner["liberty"],
             scenario_out,
             **scenario["mode"]["constraints"],
+            timeout_seconds=timeout_seconds,
         )
         return {
             "scenario_id": scenario["id"],
@@ -351,8 +354,34 @@ def run_manager(
     out: Path,
     frontend: str,
     build_dir: Path | None = None,
+    mapping_liberty_override: Path | None = None,
+    backend_override: str | None = None,
+    mapping_workers_override: int | None = None,
+    max_workers_override: int | None = None,
+    timeout_seconds: int = 3600,
 ) -> dict:
     config = json.loads(config_path.read_text(encoding="utf-8"))
+    if mapping_liberty_override is not None:
+        mapping_corner = config.get("mapping", {}).get("corner")
+        if mapping_corner not in config.get("corners", {}):
+            raise ValueError("Cannot override mapping Liberty without a valid mapping.corner")
+        config["corners"][mapping_corner]["mapping_liberty"] = str(
+            Path(mapping_liberty_override).expanduser().resolve()
+        )
+    if backend_override is not None:
+        if backend_override not in {"xabc", "stock-abc"}:
+            raise ValueError("MMMC backend override must be xabc or stock-abc")
+        config.setdefault("mapping", {})["backend"] = backend_override
+    for key, override in (
+        ("mapping_workers", mapping_workers_override),
+        ("max_workers", max_workers_override),
+    ):
+        if override is not None:
+            if override < 1:
+                raise ValueError(f"{key} override must be positive")
+            config[key] = override
+    if timeout_seconds < 1:
+        raise ValueError("timeout_seconds must be positive")
     build_dir = build_dir or ROOT / "build"
     scenarios, mapping = _scenario_inputs(config, config_path, build_dir)
     max_workers = int(config.get("max_workers", 1))
@@ -370,6 +399,7 @@ def run_manager(
             frontend,
             mapping_workers,
             max_workers,
+            timeout_seconds,
         )
     except Exception as error:
         results = [

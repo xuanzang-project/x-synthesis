@@ -1,5 +1,9 @@
 # Liberty sweep tutorial
 
+For iterative, equivalence-gated optimization with stored experiment history,
+see the [XAI tutorial](./XAI_TUTORIAL.md). This tutorial focuses on producing
+a final CSV comparison across any number of mapping Liberty files.
+
 This tutorial compares several standard-cell mapping Liberty files with one
 RTL design and produces a CSV summary. Each candidate library is an
 independent mapping run; all runs use the same timing Liberty and timing

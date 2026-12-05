@@ -74,18 +74,27 @@ def _tail(path: Path, limit: int = 20) -> str:
         return "(log unavailable)"
 
 
-def _run_logged(command: list[str], cwd: Path, log: Path) -> float:
+def _run_logged(
+    command: list[str], cwd: Path, log: Path, timeout_seconds: int = 3600
+) -> float:
     log.parent.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
     with log.open("w", encoding="utf-8") as output:
-        result = subprocess.run(
-            command,
-            cwd=cwd,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                command,
+                cwd=cwd,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                text=True,
+                check=False,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(
+                f"Command exceeded timeout of {timeout_seconds} seconds: "
+                f"{' '.join(command)}\nLog: {log}"
+            ) from error
     elapsed = time.monotonic() - start
     if result.returncode:
         raise RuntimeError(
@@ -95,11 +104,11 @@ def _run_logged(command: list[str], cwd: Path, log: Path) -> float:
     return elapsed
 
 
-def _yosys_script(script: str, log: Path) -> float:
+def _yosys_script(script: str, log: Path, timeout_seconds: int = 3600) -> float:
     yosys = tool_config.resolve_tool("yosys")
     if not yosys:
         raise RuntimeError("Yosys not found; set YOSYS or XUANZANG_YOSYS.")
-    return _run_logged([yosys, "-Q", "-p", script], ROOT, log)
+    return _run_logged([yosys, "-Q", "-p", script], ROOT, log, timeout_seconds)
 
 
 def _cell_data(netlist: Path, top: str) -> tuple[dict[str, int], dict]:
@@ -118,6 +127,7 @@ def _run_timing(
     clock_period: str | None,
     input_slew: str | None,
     output_load: str | None,
+    timeout_seconds: int = 3600,
 ) -> tuple[dict, float, Path]:
     xsta = tool_config.resolve_tool("xsta")
     if not xsta:
@@ -139,7 +149,7 @@ def _run_timing(
     ):
         if value is not None:
             command.extend([option, value])
-    elapsed = _run_logged(command, out, out / "xsta.log")
+    elapsed = _run_logged(command, out, out / "xsta.log", timeout_seconds)
     if not report_path.is_file():
         raise RuntimeError(f"XSTA completed without writing its report: {report_path}")
     report = report_path.read_text(encoding="utf-8", errors="replace")
@@ -173,6 +183,7 @@ def _map_backend(
     timing_options: tuple[str | None, str | None, str | None],
     pdk: str | None,
     analyze_timing: bool = True,
+    timeout_seconds: int = 3600,
 ) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     local_map_lib = out / "mapping.lib"
@@ -196,6 +207,7 @@ def _map_backend(
             [xabc, "-s", "-j", str(workers), "-c", script],
             out,
             out / "xabc.log",
+            timeout_seconds,
         )
         if not mapped_blif.is_file() or mapped_blif.stat().st_size == 0:
             raise RuntimeError(f"XABC completed without a mapped BLIF: {mapped_blif}")
@@ -206,7 +218,7 @@ def _map_backend(
             f"tee -o {_quoted(stats_json)} stat -json -liberty {_quoted(timing_liberty)}; "
             f"write_json {_quoted(mapped_json)}"
         )
-        import_elapsed = _yosys_script(import_script, out / "import.log")
+        import_elapsed = _yosys_script(import_script, out / "import.log", timeout_seconds)
     elif backend == "stock-abc":
         yosys_script = (
             f"read_liberty -lib {_quoted(timing_liberty)}; "
@@ -219,7 +231,7 @@ def _map_backend(
             f"write_blif -top {top} {_quoted(mapped_blif)}; "
             f"write_json {_quoted(mapped_json)}"
         )
-        map_elapsed = _yosys_script(yosys_script, out / "stock-abc.log")
+        map_elapsed = _yosys_script(yosys_script, out / "stock-abc.log", timeout_seconds)
         import_elapsed = 0.0
     else:
         raise ValueError(f"Unsupported mapping backend: {backend}")
@@ -243,6 +255,7 @@ def _map_backend(
             timing_liberty,
             out,
             *timing_options,
+            timeout_seconds,
         )
     else:
         timing = {"status": "not_run"}
@@ -304,6 +317,7 @@ def run_flow(
     input_slew: str | None = None,
     output_load: str | None = None,
     analyze_timing: bool = True,
+    timeout_seconds: int = 3600,
 ) -> dict:
     if not rtl.is_file():
         raise FileNotFoundError(f"RTL source does not exist: {rtl}")
@@ -313,6 +327,8 @@ def run_flow(
         raise FileNotFoundError(f"Timing Liberty does not exist: {timing_liberty}")
     if workers < 1:
         raise ValueError("--workers must be at least 1")
+    if timeout_seconds < 1:
+        raise ValueError("--timeout-seconds must be at least 1")
     out.mkdir(parents=True, exist_ok=True)
     premap = out / "premap.blif"
     synth_stats = out / "synthesis_stats.json"
@@ -336,7 +352,7 @@ def run_flow(
         f"tee -o {_quoted(synth_stats)} stat -json; "
         f"write_blif -top {top} {_quoted(premap)}"
     )
-    synth_runtime = _yosys_script(synth_script, out / "synthesis.log")
+    synth_runtime = _yosys_script(synth_script, out / "synthesis.log", timeout_seconds)
     if not premap.is_file() or premap.stat().st_size == 0:
         raise RuntimeError(f"Yosys completed without writing the pre-map BLIF: {premap}")
     timing_options = (clock_period, input_slew, output_load)
@@ -368,6 +384,7 @@ def run_flow(
                     timing_options,
                     pdk,
                     analyze_timing,
+                    timeout_seconds,
                 ): name
                 for name in ("stock-abc", "xabc")
             }
@@ -400,6 +417,7 @@ def run_flow(
             timing_options,
             pdk,
             analyze_timing,
+            timeout_seconds,
         )
         report = {
             **common,

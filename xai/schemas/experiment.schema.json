@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "XAI experiment record",
+  "type": "object",
+  "required": [
+    "experiment_id",
+    "design",
+    "configuration",
+    "status",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "experiment_id": {"type": "string", "pattern": "^EXP-[0-9a-f]{32}$"},
+    "parent_id": {"type": ["string", "null"]},
+    "design": {"type": "string", "minLength": 1},
+    "source_revision": {"type": ["string", "null"]},
+    "configuration": {"type": "object"},
+    "status": {"enum": ["planned", "running", "completed", "failed"]},
+    "result": {"type": ["object", "null"]},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

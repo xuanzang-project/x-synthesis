@@ -74,6 +74,68 @@ python3 orchestration/flow_manager/flow.py sweep \
   --out build/results/alu8-sweep
 ```
 
+## Explainable optimization (XAI)
+
+XAI analyzes synthesis JSON, Liberty-sweep CSV, MMMC, and supported XSTA text
+reports. It can also run isolated baseline and candidate experiments using
+XABC or stock ABC and one or more mapping Liberty files. The deterministic
+advisor proposes only allowed backend/library comparisons; optional DeepSeek
+recommendations are hypotheses and never execute commands or replace measured
+results. XABC uses four workers by default; set `--workers N` to change it.
+
+Run the built-in smoke flow:
+
+```sh
+make xai-status
+make xai-baseline
+make xai-optimize
+```
+
+Or configure the design, objective, and candidate libraries directly:
+
+```sh
+python3 -m xai optimize \
+  --rtl path/to/design.sv --top design \
+  --map-liberty pdk/fast.lib \
+  --map-liberty pdk/low_area.lib \
+  --liberty pdk/timing.lib \
+  --backend xabc --backend stock-abc \
+  --objective balanced --max-experiments 4 --workers 4 \
+  --database build/xai/experiments.sqlite \
+  --workspace build/xai/workspaces \
+  --output build/xai/optimization.json
+```
+
+Objectives are `timing`, `area`, `balanced`, and `mcmm`; optional
+`--max-area` and `--max-delay` values impose feasibility limits. For MMMC,
+provide `--objective mcmm --scenario-config orchestration/corner_manager/scenarios.json`.
+The common implementation is mapped once per experiment and evaluated against
+the configured timing scenarios. `--max-parallel-jobs` controls concurrent
+experiments, `--max-experiments` bounds the search, `--stagnation-limit`
+controls early stopping, and `--timeout` bounds each flow-tool invocation.
+
+Each run gets an isolated workspace. SQLite stores append-only experiment
+events and final results; JSON output reports measured metrics, metric
+provenance, formal status, baseline deltas, feasibility, selected objective
+best, and the Pareto frontier. Use `python3 -m xai experiments list`,
+`python3 -m xai experiments show EXPERIMENT_ID`, and
+`python3 -m xai report --design design` to inspect history. `xai analyze
+--report PATH` analyzes an existing JSON, CSV, or supported timing text file.
+
+The optional OpenAI-compatible DeepSeek client reads `DEEPSEEK_API_KEY`,
+`DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, and `DEEPSEEK_TIMEOUT` from the
+environment. Without a key, optimization uses deterministic offline advice.
+API responses are schema-validated and restricted to the same allowlisted
+comparison strategies. No live API call is required for local flows.
+
+Formal equivalence currently validates combinational RTL against the mapped
+netlist using Yosys equivalence commands and Liberty Boolean models. Sequential
+designs are rejected because reset/initial-state assumptions are not
+configured; supporting them requires a separate proof setup. Area is in
+Liberty units; XSTA timing is pre-layout and is not signoff analysis. Power
+and unsupported report metrics remain unavailable.
+See the [XAI tutorial](./XAI_TUTORIAL.md) for a step-by-step flow.
+
 ## Verification
 
 ```sh
