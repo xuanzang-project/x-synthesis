@@ -114,6 +114,8 @@ def _optimize(args) -> int:
         "clock_period": args.clock_period,
         "input_slew": args.input_slew,
         "output_load": args.output_load,
+        "studio_project_id": args.studio_project_id,
+        "studio_job_id": args.studio_job_id,
         "warnings": (
             ["Default test mapping and synthetic timing libraries are integration fixtures, not a PDK."]
             if args.map_liberty is None or args.liberty == DEFAULT_TIMING_LIBERTY
@@ -226,6 +228,8 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--clock-period")
         command.add_argument("--input-slew")
         command.add_argument("--output-load")
+        command.add_argument("--studio-project-id")
+        command.add_argument("--studio-job-id")
         command.add_argument("--database", default=str(DEFAULT_DB))
         command.add_argument("--workspace", default=str(DEFAULT_WORKSPACE))
         command.add_argument(

@@ -136,6 +136,35 @@ Liberty units; XSTA timing is pre-layout and is not signoff analysis. Power
 and unsupported report metrics remain unavailable.
 See the [XAI tutorial](./XAI_TUTORIAL.md) for a step-by-step flow.
 
+## XAI Studio local web application
+
+Install the optional API/UI dependencies and start the local-only service:
+
+```sh
+python3 -m pip install -r requirements-xai-studio.txt
+make xai-studio
+```
+
+Open `http://127.0.0.1:8765`. OpenAPI documentation is available at
+`http://127.0.0.1:8765/docs`. The service binds to loopback only; do not expose
+this unauthenticated local engineering API to an untrusted network.
+
+The Studio exposes project registration, read-only PDK scanning, Yosys-based
+structural RTL analysis, constraints validation, tool/resource status,
+explainable flow plans, explicit plan approval, cancellable asynchronous XAI
+jobs, logs, experiment history, and JSON/CSV reports. Project and PDK/job
+metadata use a separate SQLite store at `build/xai/studio/studio.sqlite`;
+existing XAI experiment history remains in its existing database. Override
+the Studio database and workspace with `XAI_STUDIO_DATABASE` and
+`XAI_STUDIO_WORKSPACE`.
+
+The first increment intentionally supports one RTL source file per
+optimization project, the existing frontend and mapping backends, and only
+the existing XSTA constraint subset. PDK discovery is an inventory rather
+than proof of technology compatibility. Physical implementation, full SDC,
+power signoff, routing, post-route STA, DRC, and LVS remain unavailable.
+See the [Studio architecture assessment](./XAI_STUDIO_ASSESSMENT.md).
+
 ## Verification
 
 ```sh

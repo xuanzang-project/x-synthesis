@@ -19,7 +19,7 @@ SWEEP_OUT ?= $(BUILD_DIR)/results/$(TOP)-sweep
 SWEEP_CSV ?= $(SWEEP_OUT)/liberty_sweep.csv
 
 .PHONY: help check-deps build build-yosys build-slang build-xabc build-xsta \
-	build-verification fixture-lib fixture-corners test synthesis synthesis-sweep xai-status xai-baseline xai-optimize mcmm report verify lint simulate formal clean
+	build-verification fixture-lib fixture-corners test synthesis synthesis-sweep xai-status xai-baseline xai-optimize xai-studio mcmm report verify lint simulate formal clean
 
 help:
 	@printf '%s\n' \
@@ -37,6 +37,7 @@ help:
 	  '  make xai-status       Show XAI tool and experiment database status' \
 	  '  make xai-baseline     Run the ALU8 smoke baseline through XAI' \
 	  '  make xai-optimize     Run ALU8 smoke optimization through XAI' \
+	  '  make xai-studio       Run the local XAI Studio web application' \
 	  '  make mcmm            Map once and time all configured scenarios; set SCENARIOS' \
 	  '  make verify          Run Verilator lint/simulation and SBY proof' \
 	  '  make report          Aggregate build/results/*/report.json' \
@@ -148,6 +149,9 @@ xai-baseline: fixture-lib
 
 xai-optimize: fixture-lib
 	PYTHONPATH="$(ROOT)" $(PYTHON) -m xai optimize
+
+xai-studio:
+	PYTHONPATH="$(ROOT)" $(PYTHON) -m xai.studio
 
 mcmm: fixture-corners
 	$(PYTHON) orchestration/corner_manager/manager.py run \

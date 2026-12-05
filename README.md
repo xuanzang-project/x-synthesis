@@ -28,6 +28,7 @@ make test
 make synthesis
 make synthesis-sweep MAP_LIBERTIES="lib/fast.lib lib/small.lib"
 make xai-optimize
+make xai-studio
 make mcmm
 make verify
 make report
@@ -42,6 +43,13 @@ backends and mapping libraries, verifies candidate netlists, and stores its
 structured report and experiment history under `build/xai/`. See the
 [XAI tutorial](./docs/XAI_TUTORIAL.md) for objectives, constraints, and CLI
 examples.
+`make xai-studio` starts the local browser application at
+`http://127.0.0.1:8765`; install its optional web dependencies first with
+`python3 -m pip install -r requirements-xai-studio.txt`. The Studio increment
+provides a project/PDK inventory, RTL analysis, constraint validation,
+approval-gated flow planning, asynchronous optimization jobs, and reports.
+See the [Studio assessment](./docs/XAI_STUDIO_ASSESSMENT.md) for architecture
+and explicit current limitations.
 
 Runtime tools can be found on `PATH`, in the root-local `build/install/bin`, or configured with `YOSYS`, `VERILATOR`, `SBY`, `XABC`, and `XSTA` (also accepted with the `XUANZANG_` prefix). `YOSYS_SLANG_PLUGIN` may point to a specific Slang plugin. Dependency pins and requirements are recorded in [config/dependencies.json](./config/dependencies.json).
 

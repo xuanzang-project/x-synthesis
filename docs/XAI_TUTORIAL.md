@@ -115,6 +115,37 @@ allowlisted strategies. LLM suggestions remain hypotheses; measured results
 and formal checks determine acceptance. The API key is read from the
 environment and is not written to experiment records.
 
+## 6. Use XAI Studio locally
+
+Install the optional web dependencies and start the loopback-only browser UI:
+
+```sh
+python3 -m pip install -r requirements-xai-studio.txt
+make xai-studio
+```
+
+Open `http://127.0.0.1:8765`. In **Projects**, register a project directory,
+top module, and RTL source file. In **PDK Manager**, scan a technology root
+to inventory its Liberty files; discovery does not certify PDK compatibility.
+In **Constraints**, enter the clock period and supported global I/O constraints
+when timing-driven analysis is needed.
+
+In **Flow Designer**, select the project, enter one or more mapping Liberty
+paths (one per line), choose a compatible timing Liberty and mapping backend,
+and set the objective and experiment budget. XABC defaults to four workers.
+Generate the plan, review its readiness and limitations, then explicitly
+approve it before starting the job. **Optimization Center** shows status and
+logs and allows active jobs to be cancelled. **Experiment Manager** displays
+recorded runs; **Reports** provides measured PPA comparisons and an **Export
+CSV** download for experiment history.
+
+Studio binds only to loopback and has no authentication; do not expose it to
+an untrusted network. This increment executes a single RTL source file per
+project and supports only the existing XSTA constraint subset. Timing results
+are pre-layout, and physical design, routing, DRC/LVS, and signoff are not
+implemented. See the [Studio architecture assessment](./XAI_STUDIO_ASSESSMENT.md)
+and [build and usage guide](./BUILD_AND_USAGE.md) for details.
+
 ## Scope and limitations
 
 The built-in formal gate handles combinational RTL-to-mapped-netlist

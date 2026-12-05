@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <title>XAI Studio · Xuanzang</title>
+    <link rel="stylesheet" href="/assets/studio.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="/" aria-label="XAI Studio home">
+          <span class="brand-mark">X</span>
+          <span><strong>XAI STUDIO</strong><small>Xuanzang Engineering</small></span>
+        </a>
+        <div class="nav-label">WORKSPACE</div>
+        <nav id="navigation" aria-label="Main navigation"></nav>
+        <div class="sidebar-bottom">
+          <div class="connection"><span class="status-dot" id="api-dot"></span><span id="api-state">Connecting to local API</span></div>
+          <button class="theme-button" id="theme-toggle" type="button">◐ <span>Toggle theme</span></button>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobile-menu" aria-label="Toggle navigation">☰</button>
+          <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="page-title">Dashboard</strong></div>
+          <div class="top-actions">
+            <span class="ai-status" id="ai-status"><i></i> AI offline mode</span>
+            <span class="avatar" aria-label="Local user">XS</span>
+          </div>
+        </header>
+        <section class="page-content" id="page-content" aria-live="polite">
+          <div class="loading-state"><span class="spinner"></span> Connecting to XAI Studio…</div>
+        </section>
+      </main>
+      <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/assets/studio.js"></script>
+  </body>
+</html>

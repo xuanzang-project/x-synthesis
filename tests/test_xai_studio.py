@@ -1,0 +1,299 @@
+import tempfile
+import unittest
+import subprocess
+import sys
+from pathlib import Path
+from unittest import mock
+
+try:
+    import fastapi
+    import httpx
+    import pydantic
+except ImportError as error:
+    raise unittest.SkipTest(
+        "Install requirements-xai-studio.txt to run XAI Studio tests"
+    ) from error
+
+from fastapi.testclient import TestClient
+
+from xai.studio.app import create_app
+from xai.studio.architecture import analyze_rtl
+from xai.studio.constraints import validate_constraints
+from xai.studio.jobs import JobManager
+from xai.studio.models import ConstraintSpec
+from xai.studio.pdk import scan_pdk
+from xai.studio.store import StudioStore
+
+
+LIBERTY = """library (studio_test) {
+  time_unit : "1ns";
+  operating_conditions (tt) {
+    process : 1.0;
+    voltage : 1.0;
+    temperature : 25;
+  }
+  cell (BUF_X1) {
+    area : 1.0;
+    pin (A) { direction : input; }
+    pin (Y) { direction : output; function : "A"; }
+  }
+}
+"""
+
+
+class PDKScannerTests(unittest.TestCase):
+    def test_scans_and_hashes_liberty_without_modifying_pdk(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            liberty = root / "lib" / "typical.lib"
+            liberty.parent.mkdir()
+            liberty.write_text(LIBERTY, encoding="utf-8")
+            before = liberty.read_bytes()
+            inventory = scan_pdk("test-pdk", root)
+            self.assertEqual(inventory["validation_status"], "inventory_only")
+            self.assertEqual(inventory["resource_count"], 1)
+            item = inventory["libraries"][0]
+            self.assertEqual(item["parse_status"], "parsed")
+            self.assertTrue(item["sha256"])
+            self.assertEqual(item["compatibility_status"], "unverified")
+            self.assertEqual(inventory["timing_corners"][0]["operating_condition"], "tt")
+            self.assertEqual(liberty.read_bytes(), before)
+
+    def test_skips_symlinked_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "pdk"
+            external = Path(temporary) / "outside"
+            root.mkdir()
+            external.mkdir()
+            (external / "hidden.lib").write_text(LIBERTY, encoding="utf-8")
+            (root / "linked").symlink_to(external, target_is_directory=True)
+            self.assertEqual(scan_pdk("test", root)["resource_count"], 0)
+
+
+class ConstraintTests(unittest.TestCase):
+    def test_reports_missing_clock_and_rejects_unsupported_sdc(self):
+        result = validate_constraints(
+            ConstraintSpec(clock_period_ns=2.5, clock_uncertainty_ns=0.1)
+        )
+        self.assertFalse(result["valid"])
+        self.assertIn("clock_port", result["missing_information"])
+        self.assertIn("clock_uncertainty_ns", result["unsupported_constraints"])
+
+    def test_generates_only_the_supported_global_subset(self):
+        result = validate_constraints(
+            ConstraintSpec(
+                clock_port="clk",
+                clock_period_ns=2.5,
+                input_transition_ps=40,
+                output_load_ff=3,
+            )
+        )
+        self.assertTrue(result["valid"])
+        self.assertTrue(result["complete_for_timing"])
+        self.assertIn("create_clock -period 2.5ns [get_ports clk]", result["generated_sdc"])
+        self.assertNotIn("set_clock_uncertainty", result["generated_sdc"])
+
+
+class StudioStoreTests(unittest.TestCase):
+    def test_project_constraint_updates_are_audited(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            rtl = root / "design.v"
+            rtl.write_text("module top; endmodule\n", encoding="utf-8")
+            store = StudioStore(root / "studio.sqlite")
+            project = store.create_project(
+                {
+                    "name": "unit-test",
+                    "project_directory": str(root),
+                    "rtl_files": [str(rtl)],
+                    "top_module": "top",
+                    "constraints": {},
+                }
+            )
+            updated = store.update_project_constraints(
+                project["project_id"],
+                {"clock_port": "clk", "clock_period_ns": 10},
+            )
+            self.assertEqual(updated["constraints"]["clock_period_ns"], 10)
+            events = store.events("project", project["project_id"])
+            self.assertEqual(events[-1]["event_type"], "constraints_updated")
+
+    def test_running_managed_process_is_terminated_on_cancel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = StudioStore(root / "studio.sqlite")
+            project = store.create_project(
+                {
+                    "name": "cancel-test",
+                    "project_directory": str(root),
+                    "rtl_files": [str(root / "rtl.v")],
+                    "top_module": "top",
+                }
+            )
+            plan = store.create_plan(project["project_id"], {"status": "ready"})
+            job = store.create_job(
+                plan["plan_id"], project["project_id"], str(root / "job.log"), str(root / "report.json")
+            )
+            store.update_job(job["job_id"], "running", "running")
+            manager = JobManager(store, root / "workspace", root / "experiments.sqlite")
+            process = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                start_new_session=True,
+            )
+            manager._processes[job["job_id"]] = process
+            try:
+                cancelled = manager.cancel(job["job_id"])
+                self.assertEqual(cancelled["status"], "cancelled")
+                self.assertIsNotNone(process.poll())
+            finally:
+                manager.close()
+
+
+class StudioAPITests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.project_root = self.root / "project"
+        self.project_root.mkdir()
+        self.rtl = self.project_root / "top.v"
+        self.rtl.write_text("module top(input clk, input a, output y); assign y = a; endmodule\n", encoding="utf-8")
+        self.pdk_root = self.root / "pdk"
+        (self.pdk_root / "lib").mkdir(parents=True)
+        self.liberty = self.pdk_root / "lib" / "typical.lib"
+        self.liberty.write_text(LIBERTY, encoding="utf-8")
+        self.app = create_app(
+            self.root / "studio.sqlite",
+            self.root / "workspace",
+            self.root / "experiments.sqlite",
+            enforce_loopback=False,
+        )
+        self.client_context = TestClient(self.app)
+        self.client = self.client_context.__enter__()
+
+    def tearDown(self):
+        self.client_context.__exit__(None, None, None)
+        self.temporary.cleanup()
+
+    def _project(self, constraints=None):
+        response = self.client.post(
+            "/api/projects",
+            json={
+                "name": "alu-test",
+                "project_directory": str(self.project_root),
+                "rtl_files": [str(self.rtl)],
+                "top_module": "top",
+                "pdk_id": self.pdk_id,
+                "constraints": constraints or {},
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()
+
+    def test_local_ui_and_openapi_are_served(self):
+        self.assertEqual(self.client.get("/").status_code, 200)
+        schema = self.client.get("/openapi.json").json()
+        self.assertIn("/api/flows/{plan_id}/execute", schema["paths"])
+
+    def test_local_only_host_guard(self):
+        guarded = create_app(
+            self.root / "guarded.sqlite",
+            self.root / "guarded-workspace",
+            self.root / "guarded-experiments.sqlite",
+        )
+        with TestClient(guarded) as client:
+            response = client.get("/", headers={"host": "untrusted.example"})
+        self.assertEqual(response.status_code, 403)
+
+    def test_project_registration_rejects_sources_outside_root(self):
+        outside = self.root / "outside.v"
+        outside.write_text("module top; endmodule\n", encoding="utf-8")
+        response = self.client.post(
+            "/api/projects",
+            json={
+                "name": "unsafe",
+                "project_directory": str(self.project_root),
+                "rtl_files": [str(outside)],
+                "top_module": "top",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_pdk_scan_project_creation_and_approved_job_flow(self):
+        scanned = self.client.post(
+            "/api/pdks/scan",
+            json={"name": "test-pdk", "root": str(self.pdk_root)},
+        )
+        self.assertEqual(scanned.status_code, 201, scanned.text)
+        self.pdk_id = scanned.json()["pdk_id"]
+        project = self._project(
+            {"clock_port": "clk", "clock_period_ns": 10, "input_transition_ps": 50}
+        )
+        plan_response = self.client.post(
+            "/api/flows/plan",
+            json={
+                "project_id": project["project_id"],
+                "mapping_liberties": [str(self.liberty)],
+                "timing_liberty": str(self.liberty),
+                "backends": ["xabc"],
+                "objective": "balanced",
+                "frontend": "verilog",
+            },
+        )
+        self.assertEqual(plan_response.status_code, 201, plan_response.text)
+        plan = plan_response.json()
+        self.assertEqual(plan["plan"]["status"], "ready")
+        rejected = self.client.post(f'/api/flows/{plan["plan_id"]}/execute')
+        self.assertEqual(rejected.status_code, 409)
+        approved = self.client.post(f'/api/flows/{plan["plan_id"]}/approve')
+        self.assertEqual(approved.status_code, 200)
+        with mock.patch.object(
+            self.app.state.jobs,
+            "submit",
+            return_value={"job_id": "JOB-test", "status": "queued"},
+        ):
+            launched = self.client.post(f'/api/flows/{plan["plan_id"]}/execute')
+        self.assertEqual(launched.status_code, 202)
+
+    def test_constraints_api_persists_supported_configuration(self):
+        scan = self.client.post("/api/pdks/scan", json={"name": "pdk", "root": str(self.pdk_root)})
+        self.pdk_id = scan.json()["pdk_id"]
+        project = self._project()
+        result = self.client.put(
+            f'/api/projects/{project["project_id"]}/constraints',
+            json={"constraints": {"clock_port": "clk", "clock_period_ns": 4}},
+        )
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["constraints"]["clock_period_ns"], 4)
+
+
+class ArchitectureAnalyzerTests(unittest.TestCase):
+    def test_yosys_extraction_reports_ports_and_hierarchy(self):
+        from orchestration.flow_manager import tool_config
+
+        if not tool_config.resolve_tool("yosys"):
+            self.skipTest("Yosys is unavailable")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            rtl = root / "design.v"
+            rtl.write_text(
+                "module child(input a, output y); assign y = ~a; endmodule\n"
+                "module top(input clk, input a, output y); child u0(a,y); endmodule\n",
+                encoding="utf-8",
+            )
+            result = analyze_rtl([rtl], "top", "verilog", output_root=root / "analysis")
+        self.assertEqual(result["status"], "analyzed")
+        self.assertIn({"parent": "top", "child": "child"}, result["hierarchy_edges"])
+        self.assertEqual(
+            {port["name"] for port in result["top_level_ports"]},
+            {"clk", "a", "y"},
+        )
+        self.assertTrue(
+            any(
+                "clk" in module["clock_reset_name_candidates"]
+                for module in result["modules"]
+            )
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

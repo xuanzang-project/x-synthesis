@@ -415,6 +415,9 @@ class OptimizationAgent:
                         f"Evaluate {backend} using {library.name} against the measured baseline."
                     ),
                 }
+                for key in ("studio_project_id", "studio_job_id"):
+                    if self.context.get(key):
+                        configuration[key] = self.context[key]
                 if not any(
                     item.get("configuration", {}).get("mapping_library") == str(library)
                     and item.get("configuration", {}).get("backend") == backend
@@ -472,6 +475,9 @@ class OptimizationAgent:
             "strategy": "baseline",
             "why_proposed": "Establish a measured baseline before comparing candidate mappings.",
         }
+        for key in ("studio_project_id", "studio_job_id"):
+            if self.context.get(key):
+                baseline_config[key] = self.context[key]
         baseline = self.execute_experiment(baseline_config)
         self.history = [baseline]
         if baseline.get("analysis"):
