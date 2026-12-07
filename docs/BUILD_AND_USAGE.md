@@ -158,11 +158,12 @@ existing XAI experiment history remains in its existing database. Override
 the Studio database and workspace with `XAI_STUDIO_DATABASE` and
 `XAI_STUDIO_WORKSPACE`.
 
-The first increment intentionally supports one RTL source file per
-optimization project, the existing frontend and mapping backends, and only
-the existing XSTA constraint subset. PDK discovery is an inventory rather
-than proof of technology compatibility. Physical implementation, full SDC,
-power signoff, routing, post-route STA, DRC, and LVS remain unavailable.
+Projects can register multiple Verilog/SystemVerilog files and specify the
+top module to synthesize. The existing frontend and mapping backends are used,
+with only the existing XSTA constraint subset supported. PDK discovery is an
+inventory rather than proof of technology compatibility. Physical
+implementation, full SDC, power signoff, routing, post-route STA, DRC, and
+LVS remain unavailable.
 See the [Studio architecture assessment](./XAI_STUDIO_ASSESSMENT.md).
 
 ## Verification

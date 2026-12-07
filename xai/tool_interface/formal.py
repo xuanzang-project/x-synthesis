@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 import sys
 from pathlib import Path
@@ -19,7 +18,7 @@ def _quoted(path: str | Path) -> str:
 
 
 def run_equivalence(
-    rtl: str | Path,
+    rtl: str | Path | list[str | Path] | tuple[str | Path, ...],
     top: str,
     mapping_liberty: str | Path,
     mapped_netlist: str | Path,
@@ -27,32 +26,24 @@ def run_equivalence(
     frontend: str = "slang",
     timeout_seconds: int = 3600,
 ) -> dict:
-    rtl_path = Path(rtl).expanduser().resolve()
+    rtl_paths = flow.normalize_rtl_sources(rtl)
     liberty_path = Path(mapping_liberty).expanduser().resolve()
     netlist_path = Path(mapped_netlist).expanduser().resolve()
     output = Path(out).expanduser().resolve()
     for label, path in (
-        ("RTL source", rtl_path),
         ("mapping Liberty", liberty_path),
         ("mapped netlist", netlist_path),
     ):
         if not path.is_file():
             raise FileNotFoundError(f"{label} does not exist: {path}")
+    for rtl_path in rtl_paths:
+        if not rtl_path.is_file():
+            raise FileNotFoundError(f"RTL source does not exist: {rtl_path}")
     if not TOP_RE.fullmatch(top):
         raise ValueError("Invalid top-module identifier")
     if timeout_seconds < 1:
         raise ValueError("timeout_seconds must be positive")
-    if frontend == "slang":
-        plugin = os.environ.get("YOSYS_SLANG_PLUGIN")
-        plugin_name = str(Path(plugin).resolve()) if plugin else "slang"
-        if any(character.isspace() for character in (str(rtl_path), plugin_name)):
-            raise ValueError("Yosys-Slang does not accept paths containing whitespace")
-        read_rtl = f"plugin -i {plugin_name}; read_slang {rtl_path} --top {top}; "
-    elif frontend == "verilog":
-        sv_flag = "-sv " if rtl_path.suffix.lower() == ".sv" else ""
-        read_rtl = f"read_verilog {sv_flag}{_quoted(rtl_path)}; "
-    else:
-        raise ValueError(f"Unknown frontend: {frontend}")
+    read_rtl = flow.rtl_read_commands(rtl_paths, top, frontend)
     script = (
         f"{read_rtl}hierarchy -check -top {top}; "
         "proc; flatten; "

@@ -185,7 +185,7 @@ class StudioStore:
                 "registered",
                 {"name": name, "root": root, "resource_count": inventory["resource_count"]},
             )
-        return self.get_pdk(pdk_id)
+        return self.get_pdk_summary(pdk_id)
 
     def get_pdk(self, pdk_id: str) -> dict | None:
         with self._connect() as connection:
@@ -194,12 +194,27 @@ class StudioStore:
             ).fetchone()
         return self._pdk(row) if row else None
 
+    def get_pdk_summary(self, pdk_id: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT pdk_id,name,root,inventory_json,created_at,updated_at "
+                "FROM studio_pdks WHERE pdk_id=?",
+                (pdk_id,),
+            ).fetchone()
+        return self._pdk_summary(row) if row else None
+
     def list_pdks(self, limit: int = 100) -> list[dict]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM studio_pdks ORDER BY updated_at DESC LIMIT ?", (limit,)
+                "SELECT pdk_id,name,root,inventory_json,created_at,updated_at "
+                "FROM studio_pdks ORDER BY updated_at DESC LIMIT ?",
+                (limit,),
             )
-            return [self._pdk(row) for row in rows]
+            return [self._pdk_summary(row) for row in rows]
+
+    def count_pdks(self) -> int:
+        with self._connect() as connection:
+            return connection.execute("SELECT COUNT(*) FROM studio_pdks").fetchone()[0]
 
     @staticmethod
     def _pdk(row: sqlite3.Row) -> dict:
@@ -208,6 +223,21 @@ class StudioStore:
             "name": row["name"],
             "root": row["root"],
             **json.loads(row["inventory_json"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    @staticmethod
+    def _pdk_summary(row: sqlite3.Row) -> dict:
+        inventory = json.loads(row["inventory_json"])
+        return {
+            "pdk_id": row["pdk_id"],
+            "name": row["name"],
+            "root": row["root"],
+            "resource_count": inventory["resource_count"],
+            "resource_counts_by_type": inventory.get("resource_counts_by_type", {}),
+            "validation_status": inventory["validation_status"],
+            "scan_errors": inventory.get("scan_errors", []),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }

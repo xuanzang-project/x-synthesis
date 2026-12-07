@@ -61,14 +61,25 @@ class OptimizationAgent:
             raise RuntimeError(f"Cannot initialize agent from state {self.state}")
         self.state = AgentState.VALIDATING
         try:
-            rtl = Path(config["rtl"]).expanduser().resolve()
+            configured_rtl = config["rtl"]
+            rtl_sources = (
+                configured_rtl
+                if isinstance(configured_rtl, (list, tuple))
+                else [configured_rtl]
+            )
+            rtl_sources = [Path(source).expanduser().resolve() for source in rtl_sources]
             liberty = Path(config["timing_liberty"]).expanduser().resolve()
             map_liberties = [Path(path).expanduser().resolve() for path in config["mapping_liberties"]]
             top = config.get("top")
             if not isinstance(top, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", top):
                 raise ValueError("top must be a valid Verilog module identifier")
-            if not rtl.is_file():
-                raise FileNotFoundError(f"RTL source does not exist: {rtl}")
+            if not rtl_sources:
+                raise ValueError("At least one RTL source file is required")
+            if len(set(rtl_sources)) != len(rtl_sources):
+                raise ValueError("RTL source files must not contain duplicates")
+            for rtl_source in rtl_sources:
+                if not rtl_source.is_file():
+                    raise FileNotFoundError(f"RTL source does not exist: {rtl_source}")
             if not liberty.is_file():
                 raise FileNotFoundError(f"Timing Liberty does not exist: {liberty}")
             if not map_liberties:
@@ -97,7 +108,7 @@ class OptimizationAgent:
                 raise ValueError("timing_workers must be a positive integer")
             self.context = {
                 **config,
-                "rtl": rtl,
+                "rtl": rtl_sources[0] if len(rtl_sources) == 1 else rtl_sources,
                 "timing_liberty": liberty,
                 "mapping_liberties": map_liberties,
                 "backends": backends,

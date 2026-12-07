@@ -60,8 +60,6 @@ class JobManager:
             "-m",
             "xai",
             "optimize",
-            "--rtl",
-            project["rtl_files"][0],
             "--top",
             project["top_module"],
             "--liberty",
@@ -89,6 +87,8 @@ class JobManager:
             "--studio-job-id",
             job_id,
         ]
+        for source in project["rtl_files"]:
+            command.extend(["--rtl", source])
         for library in configuration["mapping_liberties"]:
             command.extend(["--map-liberty", library])
         for backend in configuration["backends"]:

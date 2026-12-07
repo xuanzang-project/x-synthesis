@@ -59,6 +59,39 @@ def _quoted(path: Path | str) -> str:
     return '"' + str(path).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def normalize_rtl_sources(
+    rtl: Path | str | list[Path | str] | tuple[Path | str, ...],
+) -> list[Path]:
+    configured = rtl if isinstance(rtl, (list, tuple)) else [rtl]
+    sources = [Path(source).expanduser().resolve() for source in configured]
+    if not sources:
+        raise ValueError("At least one RTL source file is required")
+    if len(set(sources)) != len(sources):
+        raise ValueError("RTL source files must not contain duplicates")
+    return sources
+
+
+def rtl_read_commands(sources: list[Path], top: str, frontend: str) -> str:
+    if frontend == "slang":
+        plugin = os.environ.get("YOSYS_SLANG_PLUGIN")
+        slang_plugin = str(Path(plugin).resolve()) if plugin else "slang"
+        if any(character.isspace() for character in slang_plugin) or any(
+            character.isspace() for source in sources for character in str(source)
+        ):
+            raise ValueError("Yosys-Slang does not accept quoted paths; use paths without whitespace.")
+        return (
+            f"plugin -i {slang_plugin}; "
+            f"read_slang {' '.join(map(str, sources))} --top {top}; "
+        )
+    if frontend == "verilog":
+        return "".join(
+            f"read_verilog {'-sv ' if source.suffix.lower() == '.sv' else ''}"
+            f"{_quoted(source)}; "
+            for source in sources
+        )
+    raise ValueError(f"Unknown RTL frontend: {frontend}")
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -304,7 +337,7 @@ def _map_backend(
 
 
 def run_flow(
-    rtl: Path,
+    rtl: Path | list[Path] | tuple[Path, ...],
     top: str,
     map_liberty: Path,
     timing_liberty: Path,
@@ -319,8 +352,10 @@ def run_flow(
     analyze_timing: bool = True,
     timeout_seconds: int = 3600,
 ) -> dict:
-    if not rtl.is_file():
-        raise FileNotFoundError(f"RTL source does not exist: {rtl}")
+    sources = normalize_rtl_sources(rtl)
+    for source in sources:
+        if not source.is_file():
+            raise FileNotFoundError(f"RTL source does not exist: {source}")
     if not map_liberty.is_file():
         raise FileNotFoundError(f"Mapping Liberty does not exist: {map_liberty}")
     if not timing_liberty.is_file():
@@ -332,20 +367,7 @@ def run_flow(
     out.mkdir(parents=True, exist_ok=True)
     premap = out / "premap.blif"
     synth_stats = out / "synthesis_stats.json"
-    if frontend == "slang":
-        plugin = os.environ.get("YOSYS_SLANG_PLUGIN")
-        slang_plugin = str(Path(plugin).resolve()) if plugin else "slang"
-        if any(character.isspace() for character in slang_plugin) or any(
-            character.isspace() for character in str(rtl)
-        ):
-            raise ValueError("Yosys-Slang does not accept quoted paths; use paths without whitespace.")
-        load_plugin = f"plugin -i {slang_plugin}; "
-        read_rtl = f"{load_plugin}read_slang {rtl} --top {top}; "
-    elif frontend == "verilog":
-        sv_flag = "-sv " if rtl.suffix.lower() == ".sv" else ""
-        read_rtl = f"read_verilog {sv_flag}{_quoted(rtl)}; "
-    else:
-        raise ValueError(f"Unknown frontend: {frontend}")
+    read_rtl = rtl_read_commands(sources, top, frontend)
     synth_script = (
         f"{read_rtl}hierarchy -check -top {top}; "
         f"synth -top {top} -noabc; "
@@ -356,10 +378,17 @@ def run_flow(
     if not premap.is_file() or premap.stat().st_size == 0:
         raise RuntimeError(f"Yosys completed without writing the pre-map BLIF: {premap}")
     timing_options = (clock_period, input_slew, output_load)
+    rtl_digest = hashlib.sha256()
+    for source in sources:
+        rtl_digest.update(str(source).encode("utf-8"))
+        rtl_digest.update(b"\0")
+        with source.open("rb") as source_stream:
+            for block in iter(lambda: source_stream.read(1024 * 1024), b""):
+                rtl_digest.update(block)
     common = {
         "design": top,
-        "rtl": str(rtl),
-        "rtl_sha256": _sha256(rtl),
+        "rtl": str(sources[0]) if len(sources) == 1 else [str(source) for source in sources],
+        "rtl_sha256": _sha256(sources[0]) if len(sources) == 1 else rtl_digest.hexdigest(),
         "frontend": frontend,
         "synthesis_runtime_seconds": synth_runtime,
         "pre_mapping_synthesis_statistics": json.loads(

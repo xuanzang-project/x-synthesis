@@ -200,7 +200,7 @@ def create_app(
             "formal_status": (
                 "passed" if last_success else "not_run"
             ),
-            "pdk_count": len(store.list_pdks(limit=10000)),
+            "pdk_count": store.count_pdks(),
             "projects": projects,
             "recent_jobs": current_jobs[:8],
             "recent_experiments": recent_experiments,
@@ -234,6 +234,8 @@ def create_app(
             if source.suffix.lower() not in {".v", ".sv"}:
                 raise HTTPException(status_code=422, detail=f"Unsupported RTL source type: {source.suffix}")
             sources.append(str(source))
+        if len(set(sources)) != len(sources):
+            raise HTTPException(status_code=422, detail="RTL source files must be unique")
         pdk_id = payload.pdk_id
         if pdk_id and not store.get_pdk(pdk_id):
             raise HTTPException(status_code=404, detail=f"Unknown PDK: {pdk_id}")
@@ -304,11 +306,6 @@ def create_app(
         pdk = store.get_pdk(project["pdk_id"]) if project.get("pdk_id") else None
         if project.get("pdk_id") and pdk is None:
             raise HTTPException(status_code=409, detail="Project references an unregistered PDK")
-        if len(project["rtl_files"]) != 1:
-            raise HTTPException(
-                status_code=422,
-                detail="The current Flow Manager integration supports one RTL source file per project.",
-            )
         if payload.enable_deepseek and not os.environ.get("DEEPSEEK_API_KEY"):
             raise HTTPException(status_code=422, detail="DeepSeek is enabled but DEEPSEEK_API_KEY is unset")
         if payload.objective == "mcmm" and not payload.scenario_config:

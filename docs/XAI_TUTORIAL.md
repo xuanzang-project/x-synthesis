@@ -41,6 +41,16 @@ python3 -m xai optimize \
   --output build/xai/design-optimization.json
 ```
 
+For RTL split across multiple files, repeat `--rtl` for every source; the
+selected `--top` module must be defined in those files:
+
+```sh
+python3 -m xai optimize \
+  --rtl path/to/design/top.sv --rtl path/to/design/alu.v \
+  --top top --map-liberty pdk/typical.lib --liberty pdk/typical.lib \
+  --backend xabc --workers 4
+```
+
 Each evaluated backend/library combination is independently mapped from the same
 unmapped design. `--max-experiments` is a hard limit on the evaluated
 baseline/candidate runs; `--max-parallel-jobs` bounds simultaneous
@@ -125,7 +135,9 @@ make xai-studio
 ```
 
 Open `http://127.0.0.1:8765`. In **Projects**, register a project directory,
-top module, and RTL source file. In **PDK Manager**, scan a technology root
+the top module to synthesize, and every required Verilog/SystemVerilog source
+path (one `.v` or `.sv` file per line). The selected top module must be defined
+across those sources. In **PDK Manager**, scan a technology root
 to inventory its Liberty files; discovery does not certify PDK compatibility.
 In **Constraints**, enter the clock period and supported global I/O constraints
 when timing-driven analysis is needed.
@@ -140,11 +152,12 @@ recorded runs; **Reports** provides measured PPA comparisons and an **Export
 CSV** download for experiment history.
 
 Studio binds only to loopback and has no authentication; do not expose it to
-an untrusted network. This increment executes a single RTL source file per
-project and supports only the existing XSTA constraint subset. Timing results
-are pre-layout, and physical design, routing, DRC/LVS, and signoff are not
-implemented. See the [Studio architecture assessment](./XAI_STUDIO_ASSESSMENT.md)
-and [build and usage guide](./BUILD_AND_USAGE.md) for details.
+an untrusted network. Projects can include multiple `.v` and `.sv` source files
+and specify the top module explicitly. The existing XSTA constraint subset is
+supported. Timing results are pre-layout, and physical design, routing,
+DRC/LVS, and signoff are not implemented. See the
+[Studio architecture assessment](./XAI_STUDIO_ASSESSMENT.md) and
+[build and usage guide](./BUILD_AND_USAGE.md) for details.
 
 ## Scope and limitations
 

@@ -69,6 +69,21 @@ class PDKScannerTests(unittest.TestCase):
             (root / "linked").symlink_to(external, target_is_directory=True)
             self.assertEqual(scan_pdk("test", root)["resource_count"], 0)
 
+    def test_pdk_list_is_compact_but_inspect_retains_full_inventory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "typical.lib").write_text(LIBERTY, encoding="utf-8")
+            store = StudioStore(root / "studio.sqlite")
+            inventory = scan_pdk("test-pdk", root)
+            registered = store.register_pdk("test-pdk", inventory["root"], inventory)
+            listed = store.list_pdks()
+            inspected = store.get_pdk(registered["pdk_id"])
+
+        self.assertEqual(registered["resource_count"], 1)
+        self.assertNotIn("resources", registered)
+        self.assertNotIn("resources", listed[0])
+        self.assertEqual(len(inspected["resources"]), 1)
+
 
 class ConstraintTests(unittest.TestCase):
     def test_reports_missing_clock_and_rejects_unsupported_sdc(self):
@@ -148,6 +163,47 @@ class StudioStoreTests(unittest.TestCase):
             finally:
                 manager.close()
 
+    def test_job_command_passes_every_rtl_source(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manager = JobManager(
+                StudioStore(root / "studio.sqlite"),
+                root / "workspace",
+                root / "experiments.sqlite",
+            )
+            plan = {
+                "plan": {
+                    "configuration": {
+                        "mapping_liberties": [str(root / "cells.lib")],
+                        "timing_liberty": str(root / "timing.lib"),
+                        "backends": ["xabc"],
+                        "objective": "balanced",
+                        "max_experiments": 4,
+                        "max_parallel_jobs": 1,
+                        "workers": 4,
+                        "timeout_seconds": 3600,
+                        "frontend": "verilog",
+                    }
+                }
+            }
+            project = {
+                "project_id": "project-id",
+                "top_module": "selected_top",
+                "rtl_files": [str(root / "top.v"), str(root / "child.sv")],
+            }
+            try:
+                command = manager._command(
+                    "job-id", plan, project, root / "report.json", root / "workspace"
+                )
+            finally:
+                manager.close()
+        rtl_values = [
+            command[index + 1]
+            for index, value in enumerate(command[:-1])
+            if value == "--rtl"
+        ]
+        self.assertEqual(rtl_values, project["rtl_files"])
+
 
 class StudioAPITests(unittest.TestCase):
     def setUp(self):
@@ -194,6 +250,19 @@ class StudioAPITests(unittest.TestCase):
         schema = self.client.get("/openapi.json").json()
         self.assertIn("/api/flows/{plan_id}/execute", schema["paths"])
 
+    def test_pdk_scan_returns_summary_and_inspect_returns_inventory(self):
+        scan = self.client.post(
+            "/api/pdks/scan", json={"name": "pdk", "root": str(self.pdk_root)}
+        )
+        self.assertEqual(scan.status_code, 201, scan.text)
+        self.assertNotIn("resources", scan.json())
+        listed = self.client.get("/api/pdks")
+        self.assertEqual(listed.status_code, 200)
+        self.assertNotIn("resources", listed.json()[0])
+        detail = self.client.get(f'/api/pdks/{scan.json()["pdk_id"]}')
+        self.assertEqual(detail.status_code, 200)
+        self.assertGreater(len(detail.json()["resources"]), 0)
+
     def test_local_only_host_guard(self):
         guarded = create_app(
             self.root / "guarded.sqlite",
@@ -217,6 +286,56 @@ class StudioAPITests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 422)
+
+    def test_multiple_rtl_sources_and_selected_top_module(self):
+        wrapper = self.project_root / "wrapper.v"
+        child = self.project_root / "child.sv"
+        wrapper.write_text(
+            "module selected_top(input a, output y); child u0(a, y); endmodule\n",
+            encoding="utf-8",
+        )
+        child.write_text(
+            "module child(input a, output y); assign y = ~a; endmodule\n",
+            encoding="utf-8",
+        )
+        response = self.client.post(
+            "/api/projects",
+            json={
+                "name": "multi-source",
+                "project_directory": str(self.project_root),
+                "rtl_files": [str(wrapper), str(child)],
+                "top_module": "selected_top",
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        project = response.json()
+        self.assertEqual(project["top_module"], "selected_top")
+        self.assertEqual(project["rtl_files"], [str(wrapper.resolve()), str(child.resolve())])
+
+        analysis = self.client.post(
+            "/api/architecture/analyze",
+            json={"project_id": project["project_id"], "frontend": "verilog"},
+        )
+        self.assertEqual(analysis.status_code, 200, analysis.text)
+        self.assertEqual(analysis.json()["top_module"], "selected_top")
+        self.assertIn(
+            {"parent": "selected_top", "child": "child"},
+            analysis.json()["hierarchy_edges"],
+        )
+
+        plan = self.client.post(
+            "/api/flows/plan",
+            json={
+                "project_id": project["project_id"],
+                "mapping_liberties": [str(self.liberty)],
+                "timing_liberty": str(self.liberty),
+                "backends": ["xabc"],
+                "objective": "area",
+                "frontend": "verilog",
+            },
+        )
+        self.assertEqual(plan.status_code, 201, plan.text)
+        self.assertEqual(plan.json()["project_id"], project["project_id"])
 
     def test_pdk_scan_project_creation_and_approved_job_flow(self):
         scanned = self.client.post(

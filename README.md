@@ -46,7 +46,8 @@ examples.
 `make xai-studio` starts the local browser application at
 `http://127.0.0.1:8765`; install its optional web dependencies first with
 `python3 -m pip install -r requirements-xai-studio.txt`. The Studio increment
-provides a project/PDK inventory, RTL analysis, constraint validation,
+provides a project/PDK inventory, multi-file Verilog/SystemVerilog projects
+with an explicitly selected top module, RTL analysis, constraint validation,
 approval-gated flow planning, asynchronous optimization jobs, and reports.
 See the [Studio assessment](./docs/XAI_STUDIO_ASSESSMENT.md) for architecture
 and explicit current limitations.

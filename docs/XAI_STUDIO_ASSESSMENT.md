@@ -35,7 +35,9 @@
 5. Restrict launched jobs to structured XAI optimization arguments and
    existing supported backends. Do not accept shell commands or LLM-generated
    execution input.
-6. Bind the local service to loopback by default. Add a lightweight local web
+6. Support projects with multiple Verilog/SystemVerilog sources and an
+   explicitly selected top module throughout synthesis and formal checks.
+7. Bind the local service to loopback by default. Add a lightweight local web
    interface without introducing a second framework/build tool where the
    repository has no frontend stack.
 
@@ -59,7 +61,7 @@
 ## Incremental delivery boundary
 
 The first Studio increment should establish the architecture assessment,
-local API/web shell, project/PDK inventory, conservative RTL and constraint
+local API/web shell, project/PDK inventory, multi-file RTL and constraint
 inspection, explainable flow plans, approved asynchronous optimization jobs,
 toolchain/resource status, and focused tests. Physical design, advanced
 architecture inference, complete SDC semantics, multi-user authentication,

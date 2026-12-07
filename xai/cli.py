@@ -104,7 +104,7 @@ def _optimize(args) -> int:
     )
     backends = args.backend or ["xabc", "stock-abc"]
     config = {
-        "rtl": args.rtl,
+        "rtl": args.rtl or [DEFAULT_RTL],
         "top": args.top,
         "mapping_liberties": args.map_liberty or [DEFAULT_MAPPING_LIBERTY],
         "timing_liberty": args.liberty,
@@ -195,7 +195,12 @@ def build_parser() -> argparse.ArgumentParser:
         ("optimize", "run baseline and independent mapping experiments", 20),
     ):
         command = subparsers.add_parser(action, help=help_text)
-        command.add_argument("--rtl", type=Path, default=DEFAULT_RTL)
+        command.add_argument(
+            "--rtl",
+            type=Path,
+            action="append",
+            help="RTL source file; repeat for designs split across multiple files",
+        )
         command.add_argument("--top", "--design", dest="top", default="alu8")
         command.add_argument("--map-liberty", type=Path, action="append")
         command.add_argument(

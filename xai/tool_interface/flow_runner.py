@@ -27,7 +27,7 @@ class FlowRunner:
 
     def run_mapping(
         self,
-        rtl: str | Path,
+        rtl: str | Path | list[str | Path] | tuple[str | Path, ...],
         top: str,
         mapping_liberty: str | Path,
         timing_liberty: str | Path,
@@ -46,18 +46,23 @@ class FlowRunner:
         target = Path(out).expanduser().resolve()
         if target == self.workspace_root or self.workspace_root not in target.parents:
             raise ValueError("Flow output must be under the configured XAI workspace")
-        source = Path(rtl).expanduser().resolve()
+        configured_sources = rtl if isinstance(rtl, (list, tuple)) else [rtl]
+        sources = [Path(source).expanduser().resolve() for source in configured_sources]
         mapping = Path(mapping_liberty).expanduser().resolve()
         timing = Path(timing_liberty).expanduser().resolve()
         for label, path in (
-            ("RTL source", source),
             ("mapping Liberty", mapping),
             ("timing Liberty", timing),
         ):
             if not path.is_file():
                 raise FileNotFoundError(f"{label} does not exist: {path}")
+        if not sources:
+            raise ValueError("At least one RTL source file is required")
+        for source in sources:
+            if not source.is_file():
+                raise FileNotFoundError(f"RTL source does not exist: {source}")
         return flow.run_flow(
-            rtl=source,
+            rtl=sources[0] if len(sources) == 1 else sources,
             top=top,
             map_liberty=mapping,
             timing_liberty=timing,
@@ -73,7 +78,7 @@ class FlowRunner:
 
     def verify_equivalence(
         self,
-        rtl: str | Path,
+        rtl: str | Path | list[str | Path] | tuple[str | Path, ...],
         top: str,
         mapping_liberty: str | Path,
         mapped_netlist: str | Path,
@@ -95,7 +100,7 @@ class FlowRunner:
 
     def run_mcmm(
         self,
-        rtl: str | Path,
+        rtl: str | Path | list[str | Path] | tuple[str | Path, ...],
         top: str,
         mapping_liberty: str | Path,
         backend: str,
@@ -113,9 +118,16 @@ class FlowRunner:
         scenario_file = Path(scenarios).expanduser().resolve()
         if not scenario_file.is_file():
             raise FileNotFoundError(f"MMMC scenario file does not exist: {scenario_file}")
+        configured_sources = rtl if isinstance(rtl, (list, tuple)) else [rtl]
+        sources = [Path(source).expanduser().resolve() for source in configured_sources]
+        if not sources:
+            raise ValueError("At least one RTL source file is required")
+        for source in sources:
+            if not source.is_file():
+                raise FileNotFoundError(f"RTL source does not exist: {source}")
         return manager.run_manager(
             config_path=scenario_file,
-            rtl=Path(rtl).expanduser().resolve(),
+            rtl=sources[0] if len(sources) == 1 else sources,
             top=top,
             out=target,
             frontend=frontend,

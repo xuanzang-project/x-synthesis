@@ -16,9 +16,27 @@ from xai.experiment_manager.history import summarize_history
 from xai.optimization_advisor import Objective, evaluate, pareto_frontier, recommend
 from xai.report_analyzer import analyze_report, parse_timing_text
 from xai.tool_interface import FlowRunner
+from xai.cli import build_parser
+from orchestration.flow_manager.flow import rtl_read_commands
 
 
 class ReportAnalyzerTests(unittest.TestCase):
+    def test_cli_accepts_repeated_rtl_options(self):
+        args = build_parser().parse_args(
+            ["optimize", "--rtl", "top.v", "--rtl", "child.sv", "--top", "selected_top"]
+        )
+        self.assertEqual(args.rtl, [Path("top.v"), Path("child.sv")])
+        self.assertEqual(args.top, "selected_top")
+
+    def test_verilog_frontend_reads_all_mixed_rtl_sources(self):
+        commands = rtl_read_commands(
+            [Path("/design/top.v"), Path("/design/child.sv")],
+            "selected_top",
+            "verilog",
+        )
+        self.assertIn('read_verilog "/design/top.v";', commands)
+        self.assertIn('read_verilog -sv "/design/child.sv";', commands)
+
     def test_json_analysis_preserves_unavailable_metrics(self):
         result = analyze_report(
             {

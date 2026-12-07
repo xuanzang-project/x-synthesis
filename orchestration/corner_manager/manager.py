@@ -233,7 +233,7 @@ def _scenario_inputs(
 def _run_common(
     scenarios: list[dict],
     mapping: dict,
-    rtl: Path,
+    rtl: Path | list[Path] | tuple[Path, ...],
     top: str,
     out: Path,
     frontend: str,
@@ -349,7 +349,7 @@ def _run_common(
 
 def run_manager(
     config_path: Path,
-    rtl: Path,
+    rtl: Path | list[Path] | tuple[Path, ...],
     top: str,
     out: Path,
     frontend: str,
