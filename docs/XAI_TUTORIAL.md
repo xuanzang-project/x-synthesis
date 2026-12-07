@@ -136,8 +136,9 @@ make xai-studio
 
 Open `http://127.0.0.1:8765`. In **Projects**, register a project directory,
 the top module to synthesize, and every required Verilog/SystemVerilog source
-path (one `.v` or `.sv` file per line). The selected top module must be defined
-across those sources. In **PDK Manager**, scan a technology root
+path or glob (one per line, for example `/home/user/design/src/*.sv` or
+`rtl/*.v`; relative paths are rooted at the project directory). The selected
+top module must be defined across the matched sources. In **PDK Manager**, scan a technology root
 to inventory its Liberty files; discovery does not certify PDK compatibility.
 In **Constraints**, enter the clock period and supported global I/O constraints
 when timing-driven analysis is needed.

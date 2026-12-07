@@ -287,6 +287,48 @@ class StudioAPITests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_project_registration_expands_rtl_globs_relative_to_project(self):
+        source_dir = self.project_root / "src"
+        source_dir.mkdir()
+        top = source_dir / "top.sv"
+        leaf = source_dir / "leaf.v"
+        top.write_text(
+            "module selected_top(input a, output y); leaf u0(a, y); endmodule\n",
+            encoding="utf-8",
+        )
+        leaf.write_text(
+            "module leaf(input a, output y); assign y = ~a; endmodule\n",
+            encoding="utf-8",
+        )
+        response = self.client.post(
+            "/api/projects",
+            json={
+                "name": "rtl-glob",
+                "project_directory": str(self.project_root),
+                "rtl_files": ["src/*.sv", "src/*.v"],
+                "top_module": "selected_top",
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(
+            response.json()["rtl_files"],
+            [str(top.resolve()), str(leaf.resolve())],
+        )
+        self.assertEqual(response.json()["top_module"], "selected_top")
+
+    def test_project_registration_reports_unmatched_rtl_glob(self):
+        response = self.client.post(
+            "/api/projects",
+            json={
+                "name": "unmatched-glob",
+                "project_directory": str(self.project_root),
+                "rtl_files": ["src/*.sv"],
+                "top_module": "top",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("pattern matched no files", response.json()["detail"])
+
     def test_multiple_rtl_sources_and_selected_top_module(self):
         wrapper = self.project_root / "wrapper.v"
         child = self.project_root / "child.sv"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import glob
 import json
 import os
 import sys
@@ -225,17 +226,52 @@ def create_app(
             raise HTTPException(status_code=422, detail="project_directory must be an existing directory")
         sources = []
         for value in payload.rtl_files:
-            source = Path(value).expanduser().resolve()
-            if not source.is_file() or not _is_beneath(source, project_dir):
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"RTL files must exist under project_directory: {value}",
-                )
-            if source.suffix.lower() not in {".v", ".sv"}:
-                raise HTTPException(status_code=422, detail=f"Unsupported RTL source type: {source.suffix}")
-            sources.append(str(source))
+            expanded = Path(value).expanduser()
+            pattern = (
+                str(expanded)
+                if expanded.is_absolute()
+                else f"{glob.escape(str(project_dir))}/{expanded.as_posix()}"
+            )
+            if glob.has_magic(pattern):
+                matches = []
+                for match in glob.iglob(pattern, recursive=True):
+                    matches.append(match)
+                    if len(sources) + len(matches) > 100:
+                        raise HTTPException(
+                            status_code=422,
+                            detail="RTL source patterns may match at most 100 files.",
+                        )
+                if not matches:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"RTL source pattern matched no files: {value}",
+                    )
+                candidates = sorted(matches)
+            else:
+                candidates = [pattern]
+            for candidate in candidates:
+                try:
+                    source = Path(candidate).resolve(strict=True)
+                except OSError as error:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"RTL file does not exist: {candidate}",
+                    ) from error
+                if not source.is_file() or not _is_beneath(source, project_dir):
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"RTL files must exist under project_directory: {candidate}",
+                    )
+                if source.suffix.lower() not in {".v", ".sv"}:
+                    raise HTTPException(status_code=422, detail=f"Unsupported RTL source type: {source.suffix}")
+                sources.append(str(source))
+        if not sources:
+            raise HTTPException(status_code=422, detail="At least one RTL source file is required")
         if len(set(sources)) != len(sources):
-            raise HTTPException(status_code=422, detail="RTL source files must be unique")
+            raise HTTPException(
+                status_code=422,
+                detail="RTL source files must be unique; overlapping paths or patterns selected a file more than once.",
+            )
         pdk_id = payload.pdk_id
         if pdk_id and not store.get_pdk(pdk_id):
             raise HTTPException(status_code=404, detail=f"Unknown PDK: {pdk_id}")
