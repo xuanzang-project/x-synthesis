@@ -379,6 +379,76 @@ class StudioAPITests(unittest.TestCase):
         self.assertEqual(plan.status_code, 201, plan.text)
         self.assertEqual(plan.json()["project_id"], project["project_id"])
 
+    def test_flow_plan_expands_mapping_glob_and_resolves_timing_glob(self):
+        extra_liberty = self.pdk_root / "lib" / "alternate.lib"
+        extra_liberty.write_text(LIBERTY.replace("studio_test", "studio_alternate"), encoding="utf-8")
+        scan = self.client.post(
+            "/api/pdks/scan", json={"name": "glob-pdk", "root": str(self.pdk_root)}
+        )
+        self.assertEqual(scan.status_code, 201, scan.text)
+        self.pdk_id = scan.json()["pdk_id"]
+        project = self._project({"clock_port": "clk", "clock_period_ns": 10})
+
+        plan = self.client.post(
+            "/api/flows/plan",
+            json={
+                "project_id": project["project_id"],
+                "mapping_liberties": [str(self.liberty)],
+                "timing_liberty": str(self.pdk_root / "lib" / "*.lib"),
+                "backends": ["xabc"],
+                "objective": "balanced",
+                "frontend": "verilog",
+            },
+        )
+        self.assertEqual(plan.status_code, 201, plan.text)
+        configuration = plan.json()["plan"]["configuration"]
+        self.assertEqual(configuration["mapping_liberties"], [str(self.liberty.resolve())])
+        self.assertEqual(configuration["timing_liberty"], str(self.liberty.resolve()))
+
+        mapping_plan = self.client.post(
+            "/api/flows/plan",
+            json={
+                "project_id": project["project_id"],
+                "mapping_liberties": [str(self.pdk_root / "lib" / "*.lib")],
+                "timing_liberty": str(self.liberty),
+                "backends": ["xabc"],
+                "objective": "balanced",
+                "frontend": "verilog",
+            },
+        )
+        self.assertEqual(mapping_plan.status_code, 201, mapping_plan.text)
+        self.assertEqual(
+            mapping_plan.json()["plan"]["configuration"]["mapping_liberties"],
+            [str(extra_liberty.resolve()), str(self.liberty.resolve())],
+        )
+
+    def test_flow_plan_reports_ambiguous_timing_glob(self):
+        timing_dir = self.pdk_root / "timing"
+        timing_dir.mkdir()
+        (timing_dir / "slow.lib").write_text(LIBERTY, encoding="utf-8")
+        (timing_dir / "fast.lib").write_text(
+            LIBERTY.replace("studio_test", "studio_fast"), encoding="utf-8"
+        )
+        scan = self.client.post(
+            "/api/pdks/scan", json={"name": "ambiguous-pdk", "root": str(self.pdk_root)}
+        )
+        self.assertEqual(scan.status_code, 201, scan.text)
+        self.pdk_id = scan.json()["pdk_id"]
+        project = self._project({"clock_port": "clk", "clock_period_ns": 10})
+        response = self.client.post(
+            "/api/flows/plan",
+            json={
+                "project_id": project["project_id"],
+                "mapping_liberties": [str(self.liberty)],
+                "timing_liberty": str(timing_dir / "*.lib"),
+                "backends": ["xabc"],
+                "objective": "balanced",
+                "frontend": "verilog",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("matched multiple files", response.json()["detail"])
+
     def test_pdk_scan_project_creation_and_approved_job_flow(self):
         scanned = self.client.post(
             "/api/pdks/scan",

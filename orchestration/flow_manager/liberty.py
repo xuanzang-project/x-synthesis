@@ -168,6 +168,8 @@ def validate_cell_compatibility(
 ) -> None:
     errors: list[str] = []
     for name in sorted(cell_names):
+        if name.startswith("$_"):
+            continue
         left = reference.cells.get(name)
         right = candidate.cells.get(name)
         if left is None or right is None:

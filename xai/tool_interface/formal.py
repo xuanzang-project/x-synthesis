@@ -46,7 +46,9 @@ def run_equivalence(
     read_rtl = flow.rtl_read_commands(rtl_paths, top, frontend)
     script = (
         f"{read_rtl}hierarchy -check -top {top}; "
+        "delete t:$print t:$write t:$finish t:$stop t:$check t:$check_xyce; "
         "proc; flatten; "
+        "dfflegalize -cell $_DFF_P_ 01 -mince 1 -minsrst 1; "
         "select -assert-none t:$dff t:$adff t:$sdff t:$dffe t:$adffe "
         "t:$sdffe t:$aldff t:$aldffe t:$dlatch t:$adlatch t:$sr; "
         "opt; techmap; opt; splitnets -ports; "

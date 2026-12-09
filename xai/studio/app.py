@@ -57,6 +57,54 @@ def _is_beneath(path: Path, root: Path) -> bool:
         return False
 
 
+def _expand_liberty_patterns(patterns: list[str], label: str) -> list[Path]:
+    expanded: list[Path] = []
+    for value in patterns:
+        pattern = str(Path(value).expanduser())
+        if glob.has_magic(pattern):
+            matches = []
+            for match in glob.iglob(pattern):
+                matches.append(match)
+                if len(matches) > 1024:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"{label} pattern matched more than 1024 files: {value}",
+                    )
+            if not matches:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{label} pattern matched no files: {value}",
+                )
+            candidates = sorted(matches)
+        else:
+            candidates = [pattern]
+        for candidate in candidates:
+            try:
+                path = Path(candidate).resolve(strict=True)
+            except OSError as error:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Selected {label.lower()} does not exist: {candidate}",
+                ) from error
+            if not path.is_file():
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Selected {label.lower()} is not a file: {candidate}",
+                )
+            if path.suffix.lower() not in {".lib", ".liberty"}:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Selected {label.lower()} is not a .lib or .liberty file: {candidate}",
+                )
+            if path in expanded:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{label} paths or patterns selected the same file more than once: {path}",
+                )
+            expanded.append(path)
+    return expanded
+
+
 def _resource_metrics() -> dict:
     cpu_count = os.cpu_count()
     result: dict[str, Any] = {
@@ -346,10 +394,37 @@ def create_app(
             raise HTTPException(status_code=422, detail="DeepSeek is enabled but DEEPSEEK_API_KEY is unset")
         if payload.objective == "mcmm" and not payload.scenario_config:
             raise HTTPException(status_code=422, detail="The MCMM objective requires scenario_config")
-        for path in [*payload.mapping_liberties, payload.timing_liberty]:
-            resolved = Path(path).expanduser().resolve()
-            if not resolved.is_file():
-                raise HTTPException(status_code=422, detail=f"Selected library does not exist: {path}")
+        mapping_liberties = _expand_liberty_patterns(
+            payload.mapping_liberties, "Mapping Liberty"
+        )
+        if len(mapping_liberties) > 64:
+            raise HTTPException(
+                status_code=422,
+                detail="Mapping Liberty paths and patterns may select at most 64 files.",
+            )
+        timing_matches = _expand_liberty_patterns(
+            [payload.timing_liberty], "Timing Liberty"
+        )
+        if len(timing_matches) == 1:
+            timing_liberty = timing_matches[0]
+        else:
+            matching_mappings = [
+                candidate for candidate in timing_matches if candidate in mapping_liberties
+            ]
+            if len(matching_mappings) == 1:
+                timing_liberty = matching_mappings[0]
+            else:
+                examples = ", ".join(str(path) for path in timing_matches[:5])
+                more = " …" if len(timing_matches) > 5 else ""
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "Timing Liberty pattern matched multiple files. Select one exact timing "
+                        "file, or make it match exactly one selected mapping Liberty. "
+                        f"Matches: {examples}{more}"
+                    ),
+                )
+        for resolved in [*mapping_liberties, timing_liberty]:
             if pdk and not _is_beneath(resolved, Path(pdk["root"]).resolve()):
                 raise HTTPException(
                     status_code=422,
@@ -360,7 +435,10 @@ def create_app(
             if not scenario.is_file():
                 raise HTTPException(status_code=422, detail="scenario_config must be an existing file")
         try:
-            plan = build_flow_plan(project, payload.model_dump(), pdk)
+            request = payload.model_dump()
+            request["mapping_liberties"] = [str(path) for path in mapping_liberties]
+            request["timing_liberty"] = str(timing_liberty)
+            plan = build_flow_plan(project, request, pdk)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
         return store.create_plan(project["project_id"], plan)

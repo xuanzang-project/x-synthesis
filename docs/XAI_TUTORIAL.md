@@ -41,6 +41,14 @@ python3 -m xai optimize \
   --output build/xai/design-optimization.json
 ```
 
+In Studio's **Flow Designer**, mapping-library entries can also be globs such
+as `/path/to/lib/*tt*.lib`; each matching file becomes an independent mapping
+candidate. The timing Liberty must resolve to one file. If its glob matches
+multiple files, Studio uses the sole selected mapping Liberty that also matches
+that glob; otherwise provide a specific timing Liberty path. For multi-corner
+timing analysis, use the `mcmm` objective and a scenario configuration instead
+of relying on an ambiguous timing-library glob.
+
 For RTL split across multiple files, repeat `--rtl` for every source; the
 selected `--top` module must be defined in those files:
 

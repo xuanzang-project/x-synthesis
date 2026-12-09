@@ -182,7 +182,15 @@ def _run_timing(
     ):
         if value is not None:
             command.extend([option, value])
-    elapsed = _run_logged(command, out, out / "xsta.log", timeout_seconds)
+    try:
+        elapsed = _run_logged(command, out, out / "xsta.log", timeout_seconds)
+    except RuntimeError:
+        if not report_path.is_file():
+            raise
+        report_text = report_path.read_text(encoding="utf-8", errors="replace")
+        if "No reachable timing endpoints were found." not in report_text:
+            raise
+        elapsed = 0.0
     if not report_path.is_file():
         raise RuntimeError(f"XSTA completed without writing its report: {report_path}")
     report = report_path.read_text(encoding="utf-8", errors="replace")
@@ -248,6 +256,8 @@ def _map_backend(
             f"read_liberty -lib {_quoted(timing_liberty)}; "
             f"read_blif {_quoted(mapped_blif)}; "
             f"hierarchy -check -top {top}; "
+            f"dfflibmap -liberty {_quoted(local_map_lib)}; "
+            "opt; "
             f"tee -o {_quoted(stats_json)} stat -json -liberty {_quoted(timing_liberty)}; "
             f"write_json {_quoted(mapped_json)}"
         )
@@ -274,13 +284,26 @@ def _map_backend(
     mapping_view = load_liberty(local_map_lib)
     timing_view = load_liberty(timing_liberty)
     validate_cell_compatibility(mapping_view, timing_view, used_cells)
-    area = sum(
-        count * float(timing_view.cells[cell].area)
+    physical_cells = {
+        cell: count
         for cell, count in cell_counts.items()
-        if timing_view.cells[cell].area is not None
-    )
-    if any(timing_view.cells[cell].area is None for cell in used_cells):
+        if not cell.startswith("$_") and cell in timing_view.cells
+    }
+    if any(
+        not cell.startswith("$_")
+        and cell in timing_view.cells
+        and timing_view.cells[cell].area is None
+        for cell in used_cells
+    ):
         area = None
+    else:
+        area = sum(
+            count * float(timing_view.cells[cell].area)
+            for cell, count in physical_cells.items()
+            if timing_view.cells[cell].area is not None
+        )
+        if not physical_cells:
+            area = None
 
     if analyze_timing:
         timing, timing_elapsed, timing_report = _run_timing(
@@ -371,6 +394,8 @@ def run_flow(
     synth_script = (
         f"{read_rtl}hierarchy -check -top {top}; "
         f"synth -top {top} -noabc; "
+        "delete t:$print t:$write t:$finish t:$stop t:$check t:$check_xyce; "
+        "opt; dfflegalize -cell $_DFF_P_ 01 -mince 1 -minsrst 1; "
         f"tee -o {_quoted(synth_stats)} stat -json; "
         f"write_blif -top {top} {_quoted(premap)}"
     )
